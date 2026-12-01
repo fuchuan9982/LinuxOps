@@ -1,13 +1,11 @@
-
 name: Build LinuxOps Windows EXE
 
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [ main, "fix/**" ]
     paths:
-      - 'src/**'
-      - '*.java'
+      - '**/*.java'
       - 'pom.xml'
       - '.github/workflows/windows-build.yml'
 
@@ -17,13 +15,12 @@ permissions:
 jobs:
   build-windows:
     runs-on: windows-latest
+    timeout-minutes: 30
 
     steps:
-      # 1. 下载 GitHub 仓库源码
       - name: Checkout source
         uses: actions/checkout@v4
 
-      # 2. 配置 Java 21
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
@@ -31,29 +28,28 @@ jobs:
           java-version: '21'
           cache: maven
 
-      # 3. 使用 Maven 编译项目
       - name: Build application
         shell: pwsh
         run: |
-          mvn -B clean package
+          mvn -B -e clean package
           if ($LASTEXITCODE -ne 0) { throw 'Maven build failed' }
-          if (!(Test-Path 'target/linuxops-1.0.0.jar')) { throw 'Shaded JAR not found' }
+          if (!(Test-Path 'target/linuxops-1.0.0.jar')) { throw 'Expected executable JAR not found: target/linuxops-1.0.0.jar' }
 
-      # 4. 使用 jpackage 打包 Windows EXE
       - name: Create Windows portable application
         shell: pwsh
         run: |
-          jpackage --type app-image --name LinuxOps --input target --main-jar linuxops-1.0.0.jar --main-class com.linuxops.Main --dest dist
+          jpackage --type app-image --name LinuxOps --input target --main-jar linuxops-1.0.0.jar --main-class com.linuxops.Main --dest dist --java-options "-Dfile.encoding=UTF-8"
           if ($LASTEXITCODE -ne 0) { throw 'jpackage failed' }
-          if (!(Test-Path 'dist/LinuxOps/LinuxOps.exe')) { throw 'LinuxOps.exe not found' }
+          if (!(Test-Path 'dist/LinuxOps/LinuxOps.exe')) { throw 'LinuxOps.exe was not created' }
+          if (!(Test-Path 'dist/LinuxOps/runtime/bin/java.exe')) { throw 'Bundled Java runtime was not created' }
+          if (!(Test-Path 'dist/LinuxOps/app/linuxops-1.0.0.jar')) { throw 'Application JAR missing from app-image' }
 
-      # 5. 压缩 EXE 应用目录
       - name: Zip portable application
         shell: pwsh
         run: |
           Compress-Archive -Path 'dist/LinuxOps/*' -DestinationPath 'LinuxOps-Windows-x64.zip' -Force
+          if (!(Test-Path 'LinuxOps-Windows-x64.zip')) { throw 'Portable ZIP was not created' }
 
-      # 6. 上传最终构建文件
       - name: Upload Windows EXE package
         uses: actions/upload-artifact@v4
         with:
