@@ -82,5 +82,3 @@ src/main/java/com/linuxops/
 - 优先使用 SSH 密钥和最小权限账户。
 - 批量安装、服务变更、重启前必须由操作者确认，并配置受控的免交互 sudo 权限。
 - 不要把密码、私钥或生产主机敏感信息提交到 Git 仓库。
-
-<!-- write-test-marker -->
