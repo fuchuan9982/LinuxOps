@@ -35,13 +35,20 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Maven build failed' }
           if (!(Test-Path 'target/linuxops-1.0.0.jar')) { throw 'Expected executable JAR not found: target/linuxops-1.0.0.jar' }
 
+      - name: Create bundled Java runtime
+        shell: pwsh
+        run: |
+          jlink --add-modules java.se,jdk.crypto.ec,jdk.crypto.cryptoki,jdk.unsupported --strip-debug --no-header-files --no-man-pages --output runtime
+          if ($LASTEXITCODE -ne 0) { throw 'jlink runtime creation failed' }
+          if (!(Test-Path 'runtime/bin/java.exe')) { throw 'Bundled Java runtime executable was not created' }
+
       - name: Create Windows portable application
         shell: pwsh
         run: |
-          jpackage --type app-image --name LinuxOps --input target --main-jar linuxops-1.0.0.jar --main-class com.linuxops.Main --dest dist --java-options "-Dfile.encoding=UTF-8"
+          jpackage --type app-image --name LinuxOps --input target --main-jar linuxops-1.0.0.jar --main-class com.linuxops.Main --runtime-image runtime --dest dist --java-options "-Dfile.encoding=UTF-8"
           if ($LASTEXITCODE -ne 0) { throw 'jpackage failed' }
           if (!(Test-Path 'dist/LinuxOps/LinuxOps.exe')) { throw 'LinuxOps.exe was not created' }
-          if (!(Test-Path 'dist/LinuxOps/runtime/bin/java.exe')) { throw 'Bundled Java runtime was not created' }
+          if (!(Test-Path 'dist/LinuxOps/runtime/bin/java.exe')) { throw 'Bundled Java runtime was not copied into app-image' }
           if (!(Test-Path 'dist/LinuxOps/app/linuxops-1.0.0.jar')) { throw 'Application JAR missing from app-image' }
 
       - name: Zip portable application
