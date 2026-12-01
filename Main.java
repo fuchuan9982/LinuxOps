@@ -14,6 +14,8 @@ import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.io.BufferedReader;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -39,13 +41,52 @@ public final class Main {
     private final SshOperations sshOperations = new SshOperations(taskManager);
     private TaskManager.BatchHandle activeBatch;
 
+    private static Path startupLogPath() {
+        return Path.of(System.getProperty("user.home"), ".linuxops", "logs", "startup.log");
+    }
+
+    private static synchronized void logStartupFailure(String stage, Throwable error) {
+        try {
+            Path logFile = startupLogPath();
+            Files.createDirectories(logFile.getParent());
+            StringWriter buffer = new StringWriter();
+            buffer.write("\n[" + java.time.LocalDateTime.now() + "] " + stage + "\n");
+            error.printStackTrace(new PrintWriter(buffer));
+            Files.writeString(logFile, buffer.toString(), StandardCharsets.UTF_8,
+                    java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+        } catch (Throwable logError) {
+            error.addSuppressed(logError);
+            error.printStackTrace();
+        }
+    }
+
+    private static void showStartupError(String stage, Throwable error) {
+        logStartupFailure(stage, error);
+        String message = "LinuxOps 启动失败（" + stage + "）\n"
+                + error.getClass().getSimpleName() + ": " + String.valueOf(error.getMessage())
+                + "\n\n详细日志： " + startupLogPath();
+        try {
+            if (!GraphicsEnvironment.isHeadless()) {
+                JOptionPane.showMessageDialog(null, message, "LinuxOps 启动错误", JOptionPane.ERROR_MESSAGE);
+            }
+        } catch (Throwable dialogError) {
+            error.addSuppressed(dialogError);
+            logStartupFailure("显示错误窗口失败", dialogError);
+        }
+    }
+
     public static void main(String[] args) {
-        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
-            SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(null,
-                    "LinuxOps 启动失败：" + error.getClass().getSimpleName() + "\n" + error.getMessage(),
-                    "LinuxOps 启动错误", JOptionPane.ERROR_MESSAGE));
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) ->
+                showStartupError("未捕获异常（线程：" + thread.getName() + "）", error));
+
+        SwingUtilities.invokeLater(() -> {
+            try {
+                UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
+                new Main().show();
+            } catch (Throwable error) {
+                showStartupError("初始化主窗口", error);
+            }
         });
-        SwingUtilities.invokeLater(() -> new Main().show());
     }
 
     private void show() {
