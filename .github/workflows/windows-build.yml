@@ -53,6 +53,25 @@ jobs:
           if (!(Test-Path 'dist/LinuxOps/runtime/bin/java.exe')) { throw 'Bundled Java runtime was not copied into app-image' }
           if (!(Test-Path 'dist/LinuxOps/app/linuxops-1.0.0.jar')) { throw 'Application JAR missing from app-image' }
 
+      - name: Launch EXE and capture real application screenshot
+        shell: pwsh
+        run: |
+          $app = Start-Process -FilePath (Resolve-Path 'dist/LinuxOps/LinuxOps.exe') -PassThru
+          Start-Sleep -Seconds 8
+          $app.Refresh()
+          if ($app.HasExited) { throw "LinuxOps exited during startup with code $($app.ExitCode)" }
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bitmap = New-Object System.Drawing.Bitmap($bounds.Width, $bounds.Height)
+          $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+          $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+          $bitmap.Save((Join-Path (Get-Location) 'dist/LinuxOps-smoke.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+          $graphics.Dispose()
+          $bitmap.Dispose()
+          if (!(Test-Path 'dist/LinuxOps-smoke.png')) { throw 'Application screenshot was not created' }
+          Write-Host "LinuxOps remained running; PID=$($app.Id); screenshot=dist/LinuxOps-smoke.png"
+
       - name: Package and generate integrity manifest
         shell: pwsh
         run: |
@@ -69,7 +88,7 @@ jobs:
             "Build: GitHub Actions"
           ) | Set-Content -Encoding utf8 'SHA256SUMS.txt'
 
-      - name: Upload Windows package and audit materials
+      - name: Upload Windows package, screenshot and audit materials
         uses: actions/upload-artifact@v4
         with:
           name: LinuxOps-Windows-x64
@@ -77,5 +96,6 @@ jobs:
             LinuxOps-Windows-x64.zip
             SHA256SUMS.txt
             dependency-tree.txt
+            dist/LinuxOps-smoke.png
           if-no-files-found: error
           retention-days: 30
