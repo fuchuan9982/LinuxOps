@@ -34,6 +34,8 @@ jobs:
           mvn -B -e clean package
           if ($LASTEXITCODE -ne 0) { throw 'Maven build failed' }
           if (!(Test-Path 'target/linuxops-1.0.0.jar')) { throw 'Expected executable JAR not found: target/linuxops-1.0.0.jar' }
+          mvn -B dependency:tree -DoutputFile=dependency-tree.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency inventory failed' }
 
       - name: Create bundled Java runtime
         shell: pwsh
@@ -51,16 +53,29 @@ jobs:
           if (!(Test-Path 'dist/LinuxOps/runtime/bin/java.exe')) { throw 'Bundled Java runtime was not copied into app-image' }
           if (!(Test-Path 'dist/LinuxOps/app/linuxops-1.0.0.jar')) { throw 'Application JAR missing from app-image' }
 
-      - name: Zip portable application
+      - name: Package and generate integrity manifest
         shell: pwsh
         run: |
           Compress-Archive -Path 'dist/LinuxOps/*' -DestinationPath 'LinuxOps-Windows-x64.zip' -Force
           if (!(Test-Path 'LinuxOps-Windows-x64.zip')) { throw 'Portable ZIP was not created' }
+          $hash = (Get-FileHash 'LinuxOps-Windows-x64.zip' -Algorithm SHA256).Hash.ToLowerInvariant()
+          @(
+            "Product: LinuxOps Professional"
+            "Commit: $env:GITHUB_SHA"
+            "Platform: Windows x64"
+            "Package: LinuxOps-Windows-x64.zip"
+            "SHA256: $hash"
+            "Signing: unsigned (no code-signing certificate configured)"
+            "Build: GitHub Actions"
+          ) | Set-Content -Encoding utf8 'SHA256SUMS.txt'
 
-      - name: Upload Windows EXE package
+      - name: Upload Windows package and audit materials
         uses: actions/upload-artifact@v4
         with:
           name: LinuxOps-Windows-x64
-          path: LinuxOps-Windows-x64.zip
+          path: |
+            LinuxOps-Windows-x64.zip
+            SHA256SUMS.txt
+            dependency-tree.txt
           if-no-files-found: error
           retention-days: 30
