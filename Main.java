@@ -313,3 +313,5 @@ public final class Main {
     private void append(String text) { SwingUtilities.invokeLater(() -> { log.append(text + "\n"); log.setCaretPosition(log.getDocument().getLength()); }); }
     private void warn(String text) { JOptionPane.showMessageDialog(null,text,"LinuxOps 提示",JOptionPane.WARNING_MESSAGE); }
 }
+
+// Windows CI smoke tests launch this Swing entry point and capture its initial window.
