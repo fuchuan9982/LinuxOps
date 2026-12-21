@@ -1,6 +1,6 @@
 //go:build windows
 
-// LinuxOps Go single-executable rebuild.
+// LinuxOps Go single-executable rebuild.\n// Legacy Java implementation has been removed.
 
 package main
 
