@@ -59,6 +59,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: LinuxOps-Go-Windows-x64
-          path: |\n            dist/LinuxOps.exe\n            dist/LinuxOps-startup-screen.png
+          path: |
+            dist/LinuxOps.exe
+            dist/LinuxOps-startup-screen.png
           if-no-files-found: error
           retention-days: 14
