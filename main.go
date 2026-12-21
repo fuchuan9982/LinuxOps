@@ -5,11 +5,14 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/lxn/walk"
 	. "github.com/lxn/walk/declarative"
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/knownhosts"
 )
 
 func main() {
@@ -59,7 +62,12 @@ func main() {
 						}
 						output.AppendText(fmt.Sprintf("\r\n[%s@%s] 正在连接...\r\n", user, addr))
 						go func() {
-							cfg := &ssh.ClientConfig{User:user, Auth:[]ssh.AuthMethod{}, HostKeyCallback:ssh.InsecureIgnoreHostKey()}
+							home, homeErr := os.UserHomeDir()
+							if homeErr != nil { mw.Synchronize(func(){ appendLog("无法定位用户目录: "+homeErr.Error()) }); return }
+							knownHosts := filepath.Join(home, ".ssh", "known_hosts")
+							hostKeyCallback, keyErr := knownhosts.New(knownHosts)
+							if keyErr != nil { mw.Synchronize(func(){ appendLog("无法读取 SSH 主机指纹文件 "+knownHosts+"。请先用系统 SSH 连接该服务器并确认指纹。详情: "+keyErr.Error()) }); return }
+							cfg := &ssh.ClientConfig{User:user, Auth:[]ssh.AuthMethod{}, HostKeyCallback:hostKeyCallback, Timeout: 12*time.Second}
 							if pass != "" { cfg.Auth = append(cfg.Auth, ssh.Password(pass)) }
 							client, err := ssh.Dial("tcp", addr+":"+p, cfg)
 							if err != nil { mw.Synchronize(func(){ appendLog("连接失败: "+err.Error()) }); return }
@@ -95,6 +103,6 @@ func main() {
 		},
 	}).Create()
 	if err != nil { walk.MsgBox(nil, "LinuxOps 启动失败", err.Error(), walk.MsgBoxIconError); return }
-	appendLog("LinuxOps 已启动。当前为第一阶段预览：单机 SSH 命令执行；主机密钥校验和密钥文件登录将在下一阶段完善。")
+	appendLog("LinuxOps 已启动。当前为第一阶段预览：单机 SSH 命令执行；连接会严格校验系统 known_hosts 主机指纹。")
 	mw.Run()
 }
