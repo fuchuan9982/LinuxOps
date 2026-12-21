@@ -1,5 +1,7 @@
 //go:build windows
 
+// LinuxOps Go single-executable rebuild.
+
 package main
 
 import (
