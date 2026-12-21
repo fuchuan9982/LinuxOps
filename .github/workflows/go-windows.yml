@@ -7,6 +7,7 @@ on:
       - "**.go"
       - "go.mod"
       - "go.sum"
+      - "app.manifest"
       - ".github/workflows/go-windows.yml"
   workflow_dispatch:
 
@@ -26,6 +27,14 @@ jobs:
           cache: true
       - name: Resolve dependencies
         run: go mod tidy
+      - name: Embed Windows common-controls manifest
+        shell: pwsh
+        run: |
+          go install github.com/akavel/rsrc@v0.10.2
+          $rsrc = "$(go env GOPATH)\\bin\\rsrc.exe"
+          if (!(Test-Path $rsrc)) { throw "rsrc.exe was not installed at $rsrc" }
+          & $rsrc -manifest app.manifest -arch amd64 -o rsrc_windows_amd64.syso
+          if (!(Test-Path "rsrc_windows_amd64.syso")) { throw "Windows manifest resource was not generated" }
       - name: Compile Windows GUI executable
         run: go build -trimpath -ldflags="-s -w -H windowsgui" -o dist/LinuxOps.exe .
       - name: Launch smoke test
