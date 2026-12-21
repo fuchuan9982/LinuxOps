@@ -28,6 +28,17 @@ jobs:
         run: go mod tidy
       - name: Compile Windows GUI executable
         run: go build -trimpath -ldflags="-s -w -H windowsgui" -o dist/LinuxOps.exe .
+      - name: Launch smoke test
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist/LinuxOps.exe" -PassThru
+          Start-Sleep -Seconds 8
+          $p.Refresh()
+          if ($p.HasExited) {
+            throw "LinuxOps.exe exited during startup smoke test (exit code: $($p.ExitCode))"
+          }
+          Write-Host "LinuxOps.exe remained running for 8 seconds (PID: $($p.Id))"
+          Stop-Process -Id $p.Id -Force
       - name: Verify executable exists
         shell: pwsh
         run: |
