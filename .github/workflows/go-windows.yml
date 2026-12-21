@@ -38,6 +38,15 @@ jobs:
             throw "LinuxOps.exe exited during startup smoke test (exit code: $($p.ExitCode))"
           }
           Write-Host "LinuxOps.exe remained running for 8 seconds (PID: $($p.Id))"
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+          $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+          $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+          $bitmap.Save("dist/LinuxOps-startup-screen.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          $graphics.Dispose()
+          $bitmap.Dispose()
           Stop-Process -Id $p.Id -Force
       - name: Verify executable exists
         shell: pwsh
@@ -50,6 +59,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: LinuxOps-Go-Windows-x64
-          path: dist/LinuxOps.exe
+          path: |\n            dist/LinuxOps.exe\n            dist/LinuxOps-startup-screen.png
           if-no-files-found: error
           retention-days: 14
