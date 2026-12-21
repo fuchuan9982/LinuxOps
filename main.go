@@ -43,7 +43,7 @@ func main() {
 					Label{Text: "服务器地址"}, LineEdit{AssignTo: &host, Text: "127.0.0.1"},
 					Label{Text: "端口"}, LineEdit{AssignTo: &port, Text: "22"},
 					Label{Text: "用户名"}, LineEdit{AssignTo: &username, Text: "ubuntu"},
-					Label{Text: "密码（可留空）"}, LineEdit{AssignTo: &password, Password: true},
+					Label{Text: "密码（可留空）"}, LineEdit{AssignTo: &password, PasswordMode: true},
 				},
 			},
 			Composite{
