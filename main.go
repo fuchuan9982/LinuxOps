@@ -105,7 +105,7 @@ func main() {
 		Layout:   VBox{Margins: Margins{Left: 22, Top: 18, Right: 22, Bottom: 16}, Spacing: 12},
 		Children: []Widget{
 			Composite{
-				Layout: HBox{Spacing: 12, Alignment: AlignVCenter},
+				Layout: HBox{Spacing: 12},
 				Children: []Widget{
 					Composite{
 						Layout: VBox{Spacing: 3},
@@ -167,7 +167,7 @@ func main() {
 				Font:     Font{Family: "Consolas", PointSize: 10},
 			},
 			Composite{
-				Layout: HBox{Spacing: 8, Alignment: AlignVCenter},
+				Layout: HBox{Spacing: 8},
 				Children: []Widget{
 					Label{Text: "安全提示：未知主机指纹不会自动放行；请先通过可信渠道核验并写入 known_hosts。"},
 					HSpacer{},
