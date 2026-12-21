@@ -1,0 +1,44 @@
+name: Go Windows EXE
+
+on:
+  push:
+    branches: [ "rebuild/go-single-exe" ]
+    paths:
+      - "**.go"
+      - "go.mod"
+      - "go.sum"
+      - ".github/workflows/go-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.23.x"
+          cache: true
+      - name: Resolve dependencies
+        run: go mod tidy
+      - name: Compile Windows GUI executable
+        run: go build -trimpath -ldflags="-s -w -H windowsgui" -o dist/LinuxOps.exe .
+      - name: Verify executable exists
+        shell: pwsh
+        run: |
+          if (!(Test-Path "dist/LinuxOps.exe")) { throw "LinuxOps.exe was not produced" }
+          $f = Get-Item "dist/LinuxOps.exe"
+          if ($f.Length -lt 100000) { throw "Executable unexpectedly small: $($f.Length) bytes" }
+          Get-FileHash "dist/LinuxOps.exe" -Algorithm SHA256 | Format-List
+      - name: Upload portable EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: LinuxOps-Go-Windows-x64
+          path: dist/LinuxOps.exe
+          if-no-files-found: error
+          retention-days: 14
