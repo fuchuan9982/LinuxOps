@@ -64,7 +64,7 @@ func main() {
 			if !s.Enabled {
 				state = "停用"
 			}
-			fmt.Fprintf(&b, "%03d  %-18s  %s:%d  用户:%s  分组:%s  %s\r\n", i+1, s.Name, s.Address, s.Port, s.Username, s.Group, state)
+			fmt.Fprintf(&b, "%03d  %-18s  ID:%-24s  %s:%d  用户:%s  分组:%s  %s\r\n", i+1, s.Name, s.ID, s.Address, s.Port, s.Username, s.Group, state)
 		}
 		inventory.SetText(b.String())
 		if status != nil {
@@ -311,7 +311,7 @@ func main() {
 			walk.MsgBox(mw, "提示", "请在编辑/删除 ID 中填写服务器资产 ID", walk.MsgBoxIconWarning)
 			return
 		}
-		if walk.MsgBox(mw, "确认删除", "删除资产记录："+id+"？凭据文件中的密文不会自动清除。", walk.MsgBoxOKCancel|walk.MsgBoxIconWarning) != walk.DlgCmdOK {
+		if walk.MsgBox(mw, "确认删除", "删除资产记录及对应的本地加密凭据："+id+"？此操作不可撤销。", walk.MsgBoxOKCancel|walk.MsgBoxIconWarning) != walk.DlgCmdOK {
 			return
 		}
 		found := false
