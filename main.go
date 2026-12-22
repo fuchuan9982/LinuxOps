@@ -58,6 +58,7 @@ func main() {
 	var monitorCancel context.CancelFunc
 	var overviewCancel context.CancelFunc
 	var inspectionCancel context.CancelFunc
+	var opsBatchCancel context.CancelFunc
 	monitorHistory := monitor.NewHistory(60)
 	var batchCancel context.CancelFunc
 	var shuttingDown atomic.Bool
@@ -135,6 +136,64 @@ func main() {
 		}
 		target.Password = password
 		return sshclient.Dial(*target, "", 15*time.Second)
+	}
+	resolveOpsTargets := func(raw string) ([]model.Server, error) {
+		all := store.Snapshot().Servers
+		servers := make([]model.Server, 0)
+		seen := map[string]bool{}
+		for _, token := range strings.Split(raw, ",") {
+			token = strings.TrimSpace(token)
+			if token == "" || seen[token] { continue }
+			seen[token] = true
+			found := false
+			for _, server := range all {
+				if server.ID == token || server.Name == token || server.Address == token {
+					if !server.Enabled { return nil, fmt.Errorf("服务器已停用：%s", token) }
+					servers = append(servers, server)
+					found = true
+					break
+				}
+			}
+			if !found { return nil, fmt.Errorf("找不到服务器：%s", token) }
+		}
+		if len(servers) == 0 { return nil, fmt.Errorf("请填写至少一个目标服务器") }
+		return servers, nil
+	}
+	batchOps := func(rebooting bool) {
+		if opsBatchCancel != nil {
+			walk.MsgBox(mw, "任务运行中", "当前已有批量运维任务，请先停止。", walk.MsgBoxIconInformation)
+			return
+		}
+		servers, err := resolveOpsTargets(opsID.Text())
+		if err != nil { walk.MsgBox(mw, "目标检查失败", err.Error(), walk.MsgBoxIconWarning); return }
+		pkg := strings.TrimSpace(packageName.Text())
+		if !rebooting && pkg == "" { walk.MsgBox(mw, "缺少软件包", "请填写软件包名称。", walk.MsgBoxIconWarning); return }
+		action := "安装软件包 " + pkg
+		if rebooting { action = "重启服务器" }
+		if walk.MsgBox(mw, "批量操作确认", fmt.Sprintf("即将对明确指定的 %d 台服务器执行：%s。并发 5。继续？", len(servers), action), walk.MsgBoxOKCancel|walk.MsgBoxIconWarning) != walk.DlgCmdOK { return }
+		if rebooting && walk.MsgBox(mw, "高风险二次确认", fmt.Sprintf("再次确认：立即重启这 %d 台服务器？请确认维护窗口和业务影响。", len(servers)), walk.MsgBoxYesNo|walk.MsgBoxIconWarning) != walk.DlgCmdYes { return }
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+		opsBatchCancel = cancel
+		opsOut.SetText(fmt.Sprintf("批量任务启动：%d 台，并发 5；操作：%s\r\n", len(servers), action))
+		go func() {
+			results := ops.RunBatch(ctx, servers, 5, 30*time.Second, func(hostCtx context.Context, server model.Server) (string, error) {
+				client, err := connect(server.ID)
+				if err != nil { return "", err }
+				defer client.Close()
+				if rebooting { return "", ops.RebootContext(hostCtx, client, true) }
+				return ops.InstallContext(hostCtx, client, pkg)
+			})
+			var b strings.Builder
+			success, failed := 0, 0
+			for _, result := range results {
+				if result.Status == "success" { success++ } else { failed++ }
+				fmt.Fprintf(&b, "[%s] %s (%s)\r\n", result.Status, result.Server.Name, result.Server.Address)
+				if result.Error != "" { fmt.Fprintf(&b, "  错误：%s\r\n", secure.Redact(result.Error)) }
+				if result.Output != "" { fmt.Fprintf(&b, "  输出：%s\r\n", secure.Redact(strings.TrimSpace(result.Output))) }
+			}
+			fmt.Fprintf(&b, "\r\n任务结束：成功 %d，失败/取消 %d，总计 %d。", success, failed, len(results))
+			syncUI(func() { opsBatchCancel = nil; opsOut.SetText(b.String()) })
+		}()
 	}
 	testConnection := func() {
 		id := strings.TrimSpace(editID.Text())
@@ -902,13 +961,13 @@ func main() {
 				Label{Text: "SFTP 上传/下载。请填写目标服务器 ID、名称或 IP，以及完整路径。"}, Composite{Layout: Grid{Columns: 2, Spacing: 8}, Children: []Widget{Label{Text: "目标服务器"}, LineEdit{AssignTo: &transferID}, Label{Text: "本地文件路径"}, LineEdit{AssignTo: &localPath}, Label{Text: "远程文件路径"}, LineEdit{AssignTo: &remotePath}}}, Composite{Layout: HBox{Spacing: 8}, Children: []Widget{PushButton{Text: "上传到服务器", OnClicked: func() { transfer(true) }}, PushButton{Text: "从服务器下载", OnClicked: func() { transfer(false) }}}}, TextEdit{AssignTo: &transferOut, ReadOnly: true, VScroll: true},
 			}},
 			{Title: "软件与服务", Layout: VBox{Spacing: 8}, Children: []Widget{
-				Label{Text: "软件安装与 systemd 服务管理。目标服务器填写 ID、名称或 IP；远端需配置 sudo -n 权限。"}, Composite{Layout: Grid{Columns: 2, Spacing: 8}, Children: []Widget{Label{Text: "目标服务器"}, LineEdit{AssignTo: &opsID}, Label{Text: "软件包名"}, LineEdit{AssignTo: &packageName}, Label{Text: "服务名"}, LineEdit{AssignTo: &serviceName}}}, Composite{Layout: HBox{Spacing: 6}, Children: []Widget{PushButton{Text: "安装软件包", OnClicked: installPackage}, PushButton{Text: "服务状态", OnClicked: func() { serviceAction("status") }}, PushButton{Text: "启动", OnClicked: func() { serviceAction("start") }}, PushButton{Text: "停止", OnClicked: func() { serviceAction("stop") }}, PushButton{Text: "重启服务", OnClicked: func() { serviceAction("restart") }}, PushButton{Text: "重启服务器…", OnClicked: reboot}}}, TextEdit{AssignTo: &opsOut, ReadOnly: true, VScroll: true},
+				Label{Text: "目标服务器可填写多个 ID/名称/IP（英文逗号分隔）。批量安装默认并发 5；批量重启需双重确认。远端需配置 sudo -n 权限。"}, Composite{Layout: Grid{Columns: 2, Spacing: 8}, Children: []Widget{Label{Text: "目标服务器"}, LineEdit{AssignTo: &opsID}, Label{Text: "软件包名"}, LineEdit{AssignTo: &packageName}, Label{Text: "服务名"}, LineEdit{AssignTo: &serviceName}}}, Composite{Layout: HBox{Spacing: 6}, Children: []Widget{PushButton{Text: "安装软件包", OnClicked: installPackage}, PushButton{Text: "批量安装", OnClicked: func() { batchOps(false) }}, PushButton{Text: "批量重启服务器…", OnClicked: func() { batchOps(true) }}, PushButton{Text: "停止批量任务", OnClicked: func() { if opsBatchCancel != nil { opsBatchCancel() } }}, PushButton{Text: "服务状态", OnClicked: func() { serviceAction("status") }}, PushButton{Text: "启动", OnClicked: func() { serviceAction("start") }}, PushButton{Text: "停止", OnClicked: func() { serviceAction("stop") }}, PushButton{Text: "重启服务", OnClicked: func() { serviceAction("restart") }}, PushButton{Text: "重启服务器…", OnClicked: reboot}}}, TextEdit{AssignTo: &opsOut, ReadOnly: true, VScroll: true},
 			}},
 			{Title: "功能状态", Layout: VBox{Spacing: 10}, Children: []Widget{
 				Label{Text: "已接入：服务器资产本地保存、批量 SSH 执行、DPAPI 凭据加密、严格 known_hosts 主机指纹校验。", Font: Font{Bold: true}},
 				Label{Text: "后端模块已具备：巡检采集、CPU/内存/磁盘/网络指标、SFTP 传输、软件包与 systemd 操作、任务 CSV 导出。"},
 				Label{Text: "已接入界面：单机/批量巡检（并发 5、可取消）、巡检报告、单机/多机监控采样、自动轮询与失败退避、最近采样历史、SFTP 文件传输、软件安装、systemd 服务操作、双重确认重启、任务 CSV 报告导出。多机监控支持最多 500 台目标、并发上限 5、取消任务；历史记录仅保存在当前会话内。"},
-				Label{Text: "安全：未知 SSH 主机指纹不会自动信任；批量命令执行前需确认；不把密码写入资产 JSON。关闭窗口时会请求取消批量 SSH、批量巡检、单机监控和多机监控任务。"},
+				Label{Text: "安全：未知 SSH 主机指纹不会自动信任；批量命令执行前需确认；不把密码写入资产 JSON。关闭窗口时会请求取消批量 SSH、批量巡检、批量运维、单机监控和多机监控任务。"},
 			}},
 		}},
 		Label{AssignTo: &status, Text: "正在加载资产..."},
@@ -929,6 +988,9 @@ func main() {
 		}
 		if inspectionCancel != nil {
 			inspectionCancel()
+		}
+		if opsBatchCancel != nil {
+			opsBatchCancel()
 		}
 	})
 	screenW := int(win.GetSystemMetrics(win.SM_CXSCREEN))
