@@ -10,8 +10,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"syscall"
-	"unsafe"
 	"time"
+	"unsafe"
 
 	"github.com/fuchuan9982/LinuxOps/internal/batch"
 	"github.com/fuchuan9982/LinuxOps/internal/inspection"
@@ -145,20 +145,28 @@ func main() {
 		seen := map[string]bool{}
 		for _, token := range strings.Split(raw, ",") {
 			token = strings.TrimSpace(token)
-			if token == "" || seen[token] { continue }
+			if token == "" || seen[token] {
+				continue
+			}
 			seen[token] = true
 			found := false
 			for _, server := range all {
 				if server.ID == token || server.Name == token || server.Address == token {
-					if !server.Enabled { return nil, fmt.Errorf("服务器已停用：%s", token) }
+					if !server.Enabled {
+						return nil, fmt.Errorf("服务器已停用：%s", token)
+					}
 					servers = append(servers, server)
 					found = true
 					break
 				}
 			}
-			if !found { return nil, fmt.Errorf("找不到服务器：%s", token) }
+			if !found {
+				return nil, fmt.Errorf("找不到服务器：%s", token)
+			}
 		}
-		if len(servers) == 0 { return nil, fmt.Errorf("请填写至少一个目标服务器") }
+		if len(servers) == 0 {
+			return nil, fmt.Errorf("请填写至少一个目标服务器")
+		}
 		return servers, nil
 	}
 	batchOps := func(rebooting bool) {
@@ -167,31 +175,55 @@ func main() {
 			return
 		}
 		servers, err := resolveOpsTargets(opsID.Text())
-		if err != nil { walk.MsgBox(mw, "目标检查失败", err.Error(), walk.MsgBoxIconWarning); return }
+		if err != nil {
+			walk.MsgBox(mw, "目标检查失败", err.Error(), walk.MsgBoxIconWarning)
+			return
+		}
 		pkg := strings.TrimSpace(packageName.Text())
-		if !rebooting && pkg == "" { walk.MsgBox(mw, "缺少软件包", "请填写软件包名称。", walk.MsgBoxIconWarning); return }
+		if !rebooting && pkg == "" {
+			walk.MsgBox(mw, "缺少软件包", "请填写软件包名称。", walk.MsgBoxIconWarning)
+			return
+		}
 		action := "安装软件包 " + pkg
-		if rebooting { action = "重启服务器" }
-		if walk.MsgBox(mw, "批量操作确认", fmt.Sprintf("即将对明确指定的 %d 台服务器执行：%s。并发 5。继续？", len(servers), action), walk.MsgBoxOKCancel|walk.MsgBoxIconWarning) != walk.DlgCmdOK { return }
-		if rebooting && walk.MsgBox(mw, "高风险二次确认", fmt.Sprintf("再次确认：立即重启这 %d 台服务器？请确认维护窗口和业务影响。", len(servers)), walk.MsgBoxYesNo|walk.MsgBoxIconWarning) != walk.DlgCmdYes { return }
+		if rebooting {
+			action = "重启服务器"
+		}
+		if walk.MsgBox(mw, "批量操作确认", fmt.Sprintf("即将对明确指定的 %d 台服务器执行：%s。并发 5。继续？", len(servers), action), walk.MsgBoxOKCancel|walk.MsgBoxIconWarning) != walk.DlgCmdOK {
+			return
+		}
+		if rebooting && walk.MsgBox(mw, "高风险二次确认", fmt.Sprintf("再次确认：立即重启这 %d 台服务器？请确认维护窗口和业务影响。", len(servers)), walk.MsgBoxYesNo|walk.MsgBoxIconWarning) != walk.DlgCmdYes {
+			return
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 		opsBatchCancel = cancel
 		opsOut.SetText(fmt.Sprintf("批量任务启动：%d 台，并发 5；操作：%s\r\n", len(servers), action))
 		go func() {
 			results := ops.RunBatch(ctx, servers, 5, 30*time.Second, func(hostCtx context.Context, server model.Server) (string, error) {
 				client, err := connect(server.ID)
-				if err != nil { return "", err }
+				if err != nil {
+					return "", err
+				}
 				defer client.Close()
-				if rebooting { return "", ops.RebootContext(hostCtx, client, true) }
+				if rebooting {
+					return "", ops.RebootContext(hostCtx, client, true)
+				}
 				return ops.InstallContext(hostCtx, client, pkg)
 			})
 			var b strings.Builder
 			success, failed := 0, 0
 			for _, result := range results {
-				if result.Status == "success" { success++ } else { failed++ }
+				if result.Status == "success" {
+					success++
+				} else {
+					failed++
+				}
 				fmt.Fprintf(&b, "[%s] %s (%s)\r\n", result.Status, result.Server.Name, result.Server.Address)
-				if result.Error != "" { fmt.Fprintf(&b, "  错误：%s\r\n", secure.Redact(result.Error)) }
-				if result.Output != "" { fmt.Fprintf(&b, "  输出：%s\r\n", secure.Redact(strings.TrimSpace(result.Output))) }
+				if result.Error != "" {
+					fmt.Fprintf(&b, "  错误：%s\r\n", secure.Redact(result.Error))
+				}
+				if result.Output != "" {
+					fmt.Fprintf(&b, "  输出：%s\r\n", secure.Redact(strings.TrimSpace(result.Output)))
+				}
 			}
 			fmt.Fprintf(&b, "\r\n任务结束：成功 %d，失败/取消 %d，总计 %d。", success, failed, len(results))
 			syncUI(func() { opsBatchCancel = nil; opsOut.SetText(b.String()) })
@@ -321,7 +353,9 @@ func main() {
 	}
 	formatMonitorHistory := func() string {
 		items := monitorHistory.Recent(10)
-		if len(items) == 0 { return "" }
+		if len(items) == 0 {
+			return ""
+		}
 		var b strings.Builder
 		b.WriteString("\\r\\n\\r\\n最近采样记录（最多 10 条，当前会话内保存）\\r\\n")
 		b.WriteString("时间                 CPU     内存    磁盘    Load\\r\\n")
@@ -342,7 +376,9 @@ func main() {
 			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 			m, e := monitor.SampleContext(ctx, c)
 			cancel()
-			if e == nil { monitorHistory.Add(m) }
+			if e == nil {
+				monitorHistory.Add(m)
+			}
 			syncUI(func() {
 				if e != nil {
 					monitorOut.SetText("采样失败：" + e.Error())
@@ -367,7 +403,9 @@ func main() {
 		seen := map[string]bool{}
 		for _, token := range strings.Split(raw, ",") {
 			token = strings.TrimSpace(token)
-			if token == "" || seen[token] { continue }
+			if token == "" || seen[token] {
+				continue
+			}
 			seen[token] = true
 			found := false
 			for _, server := range all {
@@ -382,7 +420,9 @@ func main() {
 				return
 			}
 		}
-		if len(servers) == 0 { return }
+		if len(servers) == 0 {
+			return
+		}
 		if len(servers) > 500 {
 			walk.MsgBox(mw, "目标数量超限", "单次监控最多选择 500 台服务器。", walk.MsgBoxIconWarning)
 			return
@@ -393,7 +433,9 @@ func main() {
 		go func() {
 			results := monitor.Collect(ctx, servers, 5, func(parent context.Context, server model.Server) (model.Metric, error) {
 				c, err := connect(server.ID)
-				if err != nil { return model.Metric{}, err }
+				if err != nil {
+					return model.Metric{}, err
+				}
 				defer c.Close()
 				sampleCtx, sampleCancel := context.WithTimeout(parent, 12*time.Second)
 				defer sampleCancel()
@@ -501,13 +543,14 @@ func main() {
 				if ctx.Err() != nil {
 					continue
 				}
-			delay := time.Duration(seconds) * time.Second
-			if failures > 0 {
-				delay = monitor.RetryDelay(delay, failures)
+				delay := time.Duration(seconds) * time.Second
+				if failures > 0 {
+					delay = monitor.RetryDelay(delay, failures)
+				}
+				timer.Reset(delay)
 			}
-			timer.Reset(delay)
-			}
-		}()	}
+		}()
+	}
 	stopMonitor := func() {
 		if monitorCancel == nil {
 			return
@@ -926,9 +969,9 @@ func main() {
 		}()
 	}
 
-	err = (MainWindow{AssignTo: &mw, Title: "LinuxOps｜Linux 服务器运维控制台", MinSize: Size{Width: 640, Height: 480}, Size: Size{Width: 780, Height: 600}, Layout: VBox{Margins: Margins{Left: 18, Top: 14, Right: 18, Bottom: 14}, Spacing: 10}, Children: []Widget{
+	err = (MainWindow{AssignTo: &mw, Title: "LinuxOps｜Linux 服务器运维控制台", MinSize: Size{Width: 980, Height: 680}, Size: Size{Width: 1180, Height: 780}, Font: Font{Family: "Segoe UI", PointSize: 10}, Layout: VBox{Margins: Margins{Left: 18, Top: 14, Right: 18, Bottom: 14}, Spacing: 10}, Children: []Widget{
 		Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 12}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "LINUXOPS", Font: Font{PointSize: 22, Bold: true}}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "Linux 服务器批量运维平台  /  Ubuntu 优先适配"}}},
-		TabWidget{Pages: []TabPage{
+		TabWidget{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, ContentMargins: Margins{Left: 14, Top: 14, Right: 14, Bottom: 14}, Pages: []TabPage{
 			{Title: "服务器资产", Content: ScrollView{Layout: VBox{Spacing: 8}, Children: []Widget{
 				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "服务器清单（本地保存；密码使用 Windows DPAPI 加密）", Font: Font{Bold: true}},
 				Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 4}, Children: []Widget{
@@ -954,7 +997,11 @@ func main() {
 				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "任务输出 / 逐台结果", Font: Font{Bold: true}}, TextEdit{AssignTo: &taskLog, ReadOnly: true, VScroll: true, HScroll: true, Font: Font{Family: "Consolas", PointSize: 9}},
 			}},
 			{Title: "巡检报告", Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{
-				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "输入服务器资产 ID、名称或 IP；执行只读巡检。"}, Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "目标服务器"}, LineEdit{AssignTo: &inspectID}, PushButton{Text: "开始巡检", OnClicked: inspectOne}, PushButton{Text: "批量巡检", OnClicked: inspectBatch}, PushButton{Text: "停止巡检", OnClicked: func() { if inspectionCancel != nil { inspectionCancel() } }}, PushButton{Text: "导出 CSV 报告", OnClicked: exportInspection}}}, TextEdit{AssignTo: &inspectionOut, ReadOnly: true, VScroll: true, HScroll: true, Font: Font{Family: "Consolas", PointSize: 9}},
+				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "输入服务器资产 ID、名称或 IP；执行只读巡检。"}, Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "目标服务器"}, LineEdit{AssignTo: &inspectID}, PushButton{Text: "开始巡检", OnClicked: inspectOne}, PushButton{Text: "批量巡检", OnClicked: inspectBatch}, PushButton{Text: "停止巡检", OnClicked: func() {
+					if inspectionCancel != nil {
+						inspectionCancel()
+					}
+				}}, PushButton{Text: "导出 CSV 报告", OnClicked: exportInspection}}}, TextEdit{AssignTo: &inspectionOut, ReadOnly: true, VScroll: true, HScroll: true, Font: Font{Family: "Consolas", PointSize: 9}},
 			}},
 			{Title: "实时监控", Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{
 				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "支持手动采样和自动轮询；CPU、内存、Swap、磁盘、负载、运行时间及网络累计流量。"}, Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "目标服务器（多个用逗号分隔）"}, LineEdit{AssignTo: &monitorID}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "间隔秒"}, LineEdit{AssignTo: &monitorInterval, Text: "10"}, PushButton{Text: "单机采样", OnClicked: monitorOne}, PushButton{Text: "批量概览采样", OnClicked: monitorOverview}, PushButton{Text: "停止批量采样", OnClicked: stopOverview}, PushButton{Text: "开始单机自动监控", OnClicked: startMonitor}, PushButton{Text: "停止单机监控", OnClicked: stopMonitor}}}, TextEdit{AssignTo: &monitorOut, ReadOnly: true, VScroll: true, Font: Font{Family: "Consolas", PointSize: 10}},
@@ -963,7 +1010,11 @@ func main() {
 				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "SFTP 上传/下载。请填写目标服务器 ID、名称或 IP，以及完整路径。"}, Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: Grid{Columns: 2, Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "目标服务器"}, LineEdit{AssignTo: &transferID}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "本地文件路径"}, LineEdit{AssignTo: &localPath}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "远程文件路径"}, LineEdit{AssignTo: &remotePath}}}, Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{PushButton{Text: "上传到服务器", OnClicked: func() { transfer(true) }}, PushButton{Text: "从服务器下载", OnClicked: func() { transfer(false) }}}}, TextEdit{AssignTo: &transferOut, ReadOnly: true, VScroll: true},
 			}},
 			{Title: "软件与服务", Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{
-				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "目标服务器可填写多个 ID/名称/IP（英文逗号分隔）。批量安装默认并发 5；批量重启需双重确认。远端需配置 sudo -n 权限。"}, Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: Grid{Columns: 2, Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "目标服务器"}, LineEdit{AssignTo: &opsID}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "软件包名"}, LineEdit{AssignTo: &packageName}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "服务名"}, LineEdit{AssignTo: &serviceName}}}, Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 6}, Children: []Widget{PushButton{Text: "安装软件包", OnClicked: installPackage}, PushButton{Text: "批量安装", OnClicked: func() { batchOps(false) }}, PushButton{Text: "批量重启服务器…", OnClicked: func() { batchOps(true) }}, PushButton{Text: "停止批量任务", OnClicked: func() { if opsBatchCancel != nil { opsBatchCancel() } }}, PushButton{Text: "服务状态", OnClicked: func() { serviceAction("status") }}, PushButton{Text: "启动", OnClicked: func() { serviceAction("start") }}, PushButton{Text: "停止", OnClicked: func() { serviceAction("stop") }}, PushButton{Text: "重启服务", OnClicked: func() { serviceAction("restart") }}, PushButton{Text: "重启服务器…", OnClicked: reboot}}}, TextEdit{AssignTo: &opsOut, ReadOnly: true, VScroll: true},
+				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "目标服务器可填写多个 ID/名称/IP（英文逗号分隔）。批量安装默认并发 5；批量重启需双重确认。远端需配置 sudo -n 权限。"}, Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: Grid{Columns: 2, Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "目标服务器"}, LineEdit{AssignTo: &opsID}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "软件包名"}, LineEdit{AssignTo: &packageName}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "服务名"}, LineEdit{AssignTo: &serviceName}}}, Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 6}, Children: []Widget{PushButton{Text: "安装软件包", OnClicked: installPackage}, PushButton{Text: "批量安装", OnClicked: func() { batchOps(false) }}, PushButton{Text: "批量重启服务器…", OnClicked: func() { batchOps(true) }}, PushButton{Text: "停止批量任务", OnClicked: func() {
+					if opsBatchCancel != nil {
+						opsBatchCancel()
+					}
+				}}, PushButton{Text: "服务状态", OnClicked: func() { serviceAction("status") }}, PushButton{Text: "启动", OnClicked: func() { serviceAction("start") }}, PushButton{Text: "停止", OnClicked: func() { serviceAction("stop") }}, PushButton{Text: "重启服务", OnClicked: func() { serviceAction("restart") }}, PushButton{Text: "重启服务器…", OnClicked: reboot}}}, TextEdit{AssignTo: &opsOut, ReadOnly: true, VScroll: true},
 			}},
 			{Title: "功能状态", Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 10}, Children: []Widget{
 				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "已接入：服务器资产本地保存、批量 SSH 执行、DPAPI 凭据加密、严格 known_hosts 主机指纹校验。", Font: Font{Bold: true}},
@@ -972,7 +1023,7 @@ func main() {
 				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "安全：未知 SSH 主机指纹不会自动信任；批量命令执行前需确认；不把密码写入资产 JSON。关闭窗口时会请求取消批量 SSH、批量巡检、批量运维、单机监控和多机监控任务。"},
 			}},
 		}},
-		Label{AssignTo: &status, Text: "正在加载资产..."},
+		Label{AssignTo: &status, Background: SolidColorBrush{Color: walk.RGB(20, 23, 29)}, TextColor: walk.RGB(150, 160, 174), Text: "正在加载资产...", Font: Font{Family: "Segoe UI", PointSize: 9}},
 	}}).Create()
 	if err != nil {
 		walk.MsgBox(nil, "LinuxOps 启动失败", err.Error(), walk.MsgBoxIconError)
@@ -1025,13 +1076,27 @@ func main() {
 // rendering on supported Windows 10/11 builds. Unsupported controls retain their
 // system rendering rather than being forced into unreadable custom colors.
 func applyDarkTheme(mw *walk.MainWindow, lineEdits []*walk.LineEdit, textEdits []*walk.TextEdit) {
-	if mw == nil { return }
+	if mw == nil {
+		return
+	}
 	background, err := walk.NewSolidColorBrush(walk.RGB(25, 28, 34))
-	if err == nil { mw.SetBackground(background) }
+	if err == nil {
+		mw.SetBackground(background)
+	}
 	controlBackground, controlErr := walk.NewSolidColorBrush(walk.RGB(34, 39, 48))
 	if controlErr == nil {
-		for _, edit := range lineEdits { if edit != nil { edit.SetBackground(controlBackground); edit.SetTextColor(walk.RGB(235, 238, 242)) } }
-		for _, edit := range textEdits { if edit != nil { edit.SetBackground(controlBackground); edit.SetTextColor(walk.RGB(235, 238, 242)) } }
+		for _, edit := range lineEdits {
+			if edit != nil {
+				edit.SetBackground(controlBackground)
+				edit.SetTextColor(walk.RGB(235, 238, 242))
+			}
+		}
+		for _, edit := range textEdits {
+			if edit != nil {
+				edit.SetBackground(controlBackground)
+				edit.SetTextColor(walk.RGB(235, 238, 242))
+			}
+		}
 	}
 	theme, _ := syscall.UTF16PtrFromString("DarkMode_Explorer")
 	if theme != nil {
