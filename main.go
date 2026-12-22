@@ -1067,7 +1067,7 @@ Composite{AssignTo: &pageViews[6], Visible: false, Background: SolidColorBrush{C
 				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "后端模块已具备：巡检采集、CPU/内存/磁盘/网络指标、SFTP 传输、软件包与 systemd 操作、任务 CSV 导出。"},
 				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "已接入界面：单机/批量巡检（并发 5、可取消）、巡检报告、单机/多机监控采样、自动轮询与失败退避、最近采样历史、SFTP 文件传输、软件安装、systemd 服务操作、双重确认重启、任务 CSV 报告导出。多机监控支持最多 500 台目标、并发上限 5、取消任务；历史记录仅保存在当前会话内。"},
 				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "安全：未知 SSH 主机指纹不会自动信任；批量命令执行前需确认；不把密码写入资产 JSON。关闭窗口时会请求取消批量 SSH、批量巡检、批量运维、单机监控和多机监控任务。"},
-			}}
+			}},
 }}}},
 		Label{AssignTo: &status, Background: SolidColorBrush{Color: walk.RGB(20, 23, 29)}, TextColor: walk.RGB(150, 160, 174), Text: "正在加载资产...", Font: Font{Family: "Segoe UI", PointSize: 9}},
 	}}).Create()
