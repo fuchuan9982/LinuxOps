@@ -611,21 +611,27 @@ func main() {
 		}()
 	}
 
-	err = (MainWindow{AssignTo: &mw, Title: "LinuxOps｜Linux 服务器运维控制台", MinSize: Size{Width: 900, Height: 600}, Size: Size{Width: 980, Height: 680}, Layout: VBox{Margins: Margins{Left: 18, Top: 14, Right: 18, Bottom: 14}, Spacing: 10}, Children: []Widget{
-		Composite{Layout: HBox{Spacing: 12}, Children: []Widget{Label{Text: "LINUXOPS", Font: Font{PointSize: 22, Bold: true}}, Label{Text: "Linux 服务器批量运维平台  /  Ubuntu 优先适配"}, HSpacer{}, Label{Text: "WINDOWS x64 · GO EDITION"}}},
+	err = (MainWindow{AssignTo: &mw, Title: "LinuxOps｜Linux 服务器运维控制台", MinSize: Size{Width: 720, Height: 520}, Size: Size{Width: 780, Height: 600}, Layout: VBox{Margins: Margins{Left: 18, Top: 14, Right: 18, Bottom: 14}, Spacing: 10}, Children: []Widget{
+		Composite{Layout: HBox{Spacing: 12}, Children: []Widget{Label{Text: "LINUXOPS", Font: Font{PointSize: 22, Bold: true}}, Label{Text: "Linux 服务器批量运维平台  /  Ubuntu 优先适配"}, HSpacer{}, Label{Text: "WINDOWS x64 · GO"}}},
 		TabWidget{Pages: []TabPage{
 			{Title: "服务器资产", Content: ScrollView{Layout: VBox{Spacing: 8}, Children: []Widget{
 				Label{Text: "服务器清单（本地保存；密码使用 Windows DPAPI 加密）", Font: Font{Bold: true}},
-				Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "关键词"}, LineEdit{AssignTo: &assetKeyword}, Label{Text: "分组（精确匹配）"}, LineEdit{AssignTo: &assetGroup}, PushButton{Text: "筛选 / 刷新", OnClicked: refresh}, PushButton{Text: "清除筛选", OnClicked: func() { assetKeyword.SetText(""); assetGroup.SetText(""); refresh() }}}},
-				TextEdit{AssignTo: &inventory, ReadOnly: true, VScroll: true, Font: Font{Family: "Consolas", PointSize: 10}, MinSize: Size{Height: 220}},
-				GroupBox{Title: "添加 / 编辑服务器", Layout: Grid{Columns: 4, Spacing: 8}, Children: []Widget{
+				Composite{Layout: VBox{Spacing: 4}, Children: []Widget{
+					Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "关键词"}, LineEdit{AssignTo: &assetKeyword}}},
+					Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "分组（精确匹配）"}, LineEdit{AssignTo: &assetGroup}, PushButton{Text: "筛选", OnClicked: refresh}, PushButton{Text: "清除", OnClicked: func() { assetKeyword.SetText(""); assetGroup.SetText(""); refresh() }}}},
+				}},
+				TextEdit{AssignTo: &inventory, ReadOnly: true, VScroll: true, Font: Font{Family: "Consolas", PointSize: 9}, MinSize: Size{Height: 140}},
+				GroupBox{Title: "添加 / 编辑服务器", Layout: Grid{Columns: 2, Spacing: 6}, Children: []Widget{
 					Label{Text: "编辑/删除 ID（留空为新增）"}, LineEdit{AssignTo: &editID}, Label{Text: "名称"}, LineEdit{AssignTo: &name},
 					Label{Text: "地址/IP"}, LineEdit{AssignTo: &address}, Label{Text: "SSH 端口"}, LineEdit{AssignTo: &port, Text: "22"},
 					Label{Text: "登录用户"}, LineEdit{AssignTo: &username, Text: "ubuntu"}, Label{Text: "私钥路径"}, LineEdit{AssignTo: &keyPath},
 					Label{Text: "分组"}, LineEdit{AssignTo: &group}, Label{Text: "登录密码"}, LineEdit{AssignTo: &secret, PasswordMode: true},
 					Label{Text: "凭据保护"}, Label{Text: "Windows DPAPI（当前用户）"}, PushButton{Text: "载入此 ID", OnClicked: loadServer}, PushButton{Text: "保存新增/编辑", OnClicked: addServer}, PushButton{Text: "启用/停用", OnClicked: toggleServer}, PushButton{Text: "删除此 ID", OnClicked: deleteServer},
 				}},
-				Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "CSV 路径"}, LineEdit{AssignTo: &csvPath}, PushButton{Text: "导入资产 CSV", OnClicked: importServers}, PushButton{Text: "导出资产 CSV", OnClicked: exportServers}}},
+				Composite{Layout: VBox{Spacing: 4}, Children: []Widget{
+					Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "CSV 路径"}, LineEdit{AssignTo: &csvPath}}},
+					Composite{Layout: HBox{Spacing: 8}, Children: []Widget{PushButton{Text: "导入资产 CSV", OnClicked: importServers}, PushButton{Text: "导出资产 CSV", OnClicked: exportServers}}},
+				}},
 			}}},
 			{Title: "批量 SSH", Layout: VBox{Spacing: 8}, Children: []Widget{
 				Label{Text: "必须明确填写服务器资产 ID（多个用英文逗号分隔）；不再默认对全部服务器执行。并发 5 · 单台连接超时 15 秒"},
