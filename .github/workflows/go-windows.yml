@@ -27,6 +27,8 @@ jobs:
           cache: true
       - name: Resolve dependencies
         run: go mod tidy
+      - name: Run Go tests
+        run: go test ./...
       - name: Embed Windows common-controls manifest
         shell: pwsh
         run: |
