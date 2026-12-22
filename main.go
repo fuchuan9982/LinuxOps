@@ -835,8 +835,8 @@ func main() {
 			{Title: "功能状态", Layout: VBox{Spacing: 10}, Children: []Widget{
 				Label{Text: "已接入：服务器资产本地保存、批量 SSH 执行、DPAPI 凭据加密、严格 known_hosts 主机指纹校验。", Font: Font{Bold: true}},
 				Label{Text: "后端模块已具备：巡检采集、CPU/内存/磁盘/网络指标、SFTP 传输、软件包与 systemd 操作、任务 CSV 导出。"},
-				Label{Text: "已接入界面：巡检报告、监控单次采样、SFTP 文件传输、软件安装、systemd 服务操作、双重确认重启、任务 CSV 报告导出。监控目前为手动单次采样，自动刷新和图表仍待完善。"},
-				Label{Text: "安全：未知 SSH 主机指纹不会自动信任；批量命令执行前需确认；不把密码写入资产 JSON。"},
+				Label{Text: "已接入界面：巡检报告、单机/多机监控采样、自动轮询与失败退避、最近采样历史、SFTP 文件传输、软件安装、systemd 服务操作、双重确认重启、任务 CSV 报告导出。多机监控支持最多 500 台目标、并发上限 5、取消任务；历史记录仅保存在当前会话内。"},
+				Label{Text: "安全：未知 SSH 主机指纹不会自动信任；批量命令执行前需确认；不把密码写入资产 JSON。关闭窗口时会请求取消批量 SSH、单机监控和多机监控任务。"},
 			}},
 		}},
 		Label{AssignTo: &status, Text: "正在加载资产..."},
@@ -851,6 +851,9 @@ func main() {
 		}
 		if monitorCancel != nil {
 			monitorCancel()
+		}
+		if overviewCancel != nil {
+			overviewCancel()
 		}
 	})
 	screenW := int(win.GetSystemMetrics(win.SM_CXSCREEN))
