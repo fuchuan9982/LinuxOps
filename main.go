@@ -56,6 +56,7 @@ func main() {
 	var status *walk.Label
 	var latestInspection *model.Inspection
 	var monitorCancel context.CancelFunc
+	monitorHistory := monitor.NewHistory(60)
 	var batchCancel context.CancelFunc
 	var shuttingDown atomic.Bool
 	syncUI := func(fn func()) {
@@ -184,6 +185,17 @@ func main() {
 			})
 		}()
 	}
+	formatMonitorHistory := func() string {
+		items := monitorHistory.Recent(10)
+		if len(items) == 0 { return "" }
+		var b strings.Builder
+		b.WriteString("\\r\\n\\r\\n最近采样记录（最多 10 条，当前会话内保存）\\r\\n")
+		b.WriteString("时间                 CPU     内存    磁盘    Load\\r\\n")
+		for _, item := range items {
+			fmt.Fprintf(&b, "%s  %5.1f%%  %5.1f%%  %5.1f%%  %.2f\\r\\n", item.At.Format("15:04:05"), item.CPUPercent, item.MemoryPercent, item.DiskPercent, item.Load1)
+		}
+		return b.String()
+	}
 	monitorOne := func() {
 		id := monitorID.Text()
 		go func() {
@@ -196,12 +208,13 @@ func main() {
 			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 			m, e := monitor.SampleContext(ctx, c)
 			cancel()
+			if e == nil { monitorHistory.Add(m) }
 			syncUI(func() {
 				if e != nil {
 					monitorOut.SetText("采样失败：" + e.Error())
 					return
 				}
-				monitorOut.SetText(fmt.Sprintf("采样时间：%s\r\nCPU：%.1f%%\r\n内存：%.1f%%\r\nSwap：%.1f%%\r\n根分区：%.1f%%\r\nLoad 1m：%.2f\r\n运行时间：%s 秒\r\n网络累计接收：%d bytes\r\n网络累计发送：%d bytes", m.At.Format("2006-01-02 15:04:05"), m.CPUPercent, m.MemoryPercent, m.SwapPercent, m.DiskPercent, m.Load1, m.Uptime, m.RXBytes, m.TXBytes))
+				monitorOut.SetText(fmt.Sprintf("采样时间：%s\r\nCPU：%.1f%%\r\n内存：%.1f%%\r\nSwap：%.1f%%\r\n根分区：%.1f%%\r\nLoad 1m：%.2f\r\n运行时间：%s 秒\r\n网络累计接收：%d bytes\r\n网络累计发送：%d bytes", m.At.Format("2006-01-02 15:04:05"), m.CPUPercent, m.MemoryPercent, m.SwapPercent, m.DiskPercent, m.Load1, m.Uptime, m.RXBytes, m.TXBytes) + formatMonitorHistory())
 			})
 		}()
 	}
@@ -245,7 +258,8 @@ func main() {
 					_ = c.Close()
 					if e == nil {
 						failures = 0
-						msg := fmt.Sprintf("采样时间：%s\\r\\nCPU：%.1f%%\\r\\n内存：%.1f%%\\r\\nSwap：%.1f%%\\r\\n根分区：%.1f%%\\r\\nLoad 1m：%.2f\\r\\n运行时间：%s 秒\\r\\n网络累计接收：%d bytes\\r\\n网络累计发送：%d bytes\\r\\n\\r\\n正常轮询间隔：%d 秒", m.At.Format("2006-01-02 15:04:05"), m.CPUPercent, m.MemoryPercent, m.SwapPercent, m.DiskPercent, m.Load1, m.Uptime, m.RXBytes, m.TXBytes, seconds)
+						monitorHistory.Add(m)
+						msg := fmt.Sprintf("采样时间：%s\\r\\nCPU：%.1f%%\\r\\n内存：%.1f%%\\r\\nSwap：%.1f%%\\r\\n根分区：%.1f%%\\r\\nLoad 1m：%.2f\\r\\n运行时间：%s 秒\\r\\n网络累计接收：%d bytes\\r\\n网络累计发送：%d bytes\\r\\n\\r\\n正常轮询间隔：%d 秒", m.At.Format("2006-01-02 15:04:05"), m.CPUPercent, m.MemoryPercent, m.SwapPercent, m.DiskPercent, m.Load1, m.Uptime, m.RXBytes, m.TXBytes, seconds) + formatMonitorHistory()
 						if ctx.Err() == nil {
 							syncUI(func() {
 								if ctx.Err() == nil {
