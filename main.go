@@ -501,6 +501,25 @@ func main() {
 			walk.MsgBox(mw, "导入失败", e.Error(), walk.MsgBoxIconError)
 			return
 		}
+		existingIDs := map[string]bool{}
+		for _, v := range store.Snapshot().Servers {
+			existingIDs[v.ID] = true
+		}
+		var conflicts []string
+		for _, v := range servers {
+			if existingIDs[v.ID] {
+				conflicts = append(conflicts, v.ID)
+			}
+		}
+		if len(conflicts) > 0 {
+			preview := strings.Join(conflicts, ", ")
+			if len(conflicts) > 10 {
+				preview = strings.Join(conflicts[:10], ", ") + fmt.Sprintf(" 等，共 %d 个", len(conflicts))
+			}
+			if walk.MsgBox(mw, "确认覆盖已有资产", "CSV 中存在已登记的资产 ID：\r\n"+preview+"\r\n\r\n继续将覆盖这些资产的连接信息，是否继续？", walk.MsgBoxOKCancel|walk.MsgBoxIconWarning) != walk.DlgCmdOK {
+				return
+			}
+		}
 		for _, v := range servers {
 			store.UpsertServer(v)
 		}
