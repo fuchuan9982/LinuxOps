@@ -463,7 +463,13 @@ func main() {
 					}
 				})
 			}
-			task := model.Task{ID: fmt.Sprintf("task-%d", startedAt.UnixNano()), Name: "批量 SSH", Command: cmd, Status: "completed", Total: len(results), Success: ok, Failed: fail, StartedAt: startedAt, FinishedAt: time.Now(), Results: results}
+			storedResults := make([]model.TaskResult, len(results))
+			copy(storedResults, results)
+			for i := range storedResults {
+				storedResults[i].Output = secure.Redact(storedResults[i].Output)
+				storedResults[i].Error = secure.Redact(storedResults[i].Error)
+			}
+			task := model.Task{ID: fmt.Sprintf("task-%d", startedAt.UnixNano()), Name: "批量 SSH", Command: secure.Redact(cmd), Status: "completed", Total: len(results), Success: ok, Failed: fail, StartedAt: startedAt, FinishedAt: time.Now(), Results: storedResults}
 			store.AddTask(task)
 			if e := store.Save(); e != nil {
 				mw.Synchronize(func() { log("任务结果保存失败：" + e.Error()) })
