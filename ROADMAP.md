@@ -23,7 +23,7 @@
 - [x] 批量 SSH 明确指定资产 ID，禁止默认全量执行。
 - [x] 批量任务并发上限、连接超时、任务总时限、逐台结果和历史保存。
 - [ ] Windows 10/11 实机 GUI 验收、4 小时稳定性测试和 100–500 台压力测试。
-- [ ] 专业深色主题与整体交互体验验收（Run 125 截图仍显示白色 Tab 标签栏、部分控件高亮边框及窗口横向裁切，当前不合格）。
+- [ ] 专业深色主题与整体交互体验验收（白色原生 Tab 栏已移除，左侧自定义页面导航已接入；窗口支持缩放/最大化，仍有原生按钮、分组框等视觉不统一问题，尚未达到最终 UI 验收）。
 
 ## P0：连接基础与资产管理
 
@@ -127,3 +127,15 @@
 - Screenshot acceptance is still **not passed**: native TabWidget header remains light, the right side of the window/content is still clipped on the 1024x768 CI desktop, and lower asset editor fields are not fully visible. Do not mark the UI complete.
 - Remaining UI work: replace TabWidget with a real page stack/custom content host (not just a second navigation layer), constrain/scroll wide form rows, then capture and review screenshots at 1024x768 and 1366x768.
 - Not yet completed: manual interaction testing on a user's Windows PC, 500-target stress test, 4-hour stability test, and production release acceptance.
+
+
+## 2026-12-23 UI sizing and CI acceptance batch
+
+- Commit `b3560a28`: explicitly enabled the Win32 thick resize frame, maximize and minimize buttons; default window size is 820×650 at that point.
+- Commit `252d3b47`: raised the default window target to 1100×760 (automatically constrained by the available desktop), retaining a 760×600 minimum.
+- Commit `ceea761a`: reduced the asset inventory text area minimum height from 140 to 90 pixels so more of the server editor is visible on a 1024×768 desktop.
+- Commit `fc84dfc3` and `e0b79920`: CI now asserts `WS_THICKFRAME` and `WS_MAXIMIZEBOX`, and uploads both normal and maximized desktop screenshots.
+- Latest CI Run `51104265438` passed Go tests, Windows x64 compilation, 8-second startup smoke, native window-style assertions, EXE verification and artifact upload.
+- Latest EXE SHA-256: `71dbd7906434d160367a2ce2e507d9c262f104dd4c7199917971f0359f122cfe`.
+- Screenshot review: the normal 1024×768 startup view exposes more asset fields; the maximized view exposes the complete credential row. The asset editor's action buttons and CSV area remain below the fold in the normal view and require scrolling.
+- Still not tested: manual mouse dragging of window borders/corners, DPI changes, 1366×768 layout, 4-hour stability, and real 100–500-host load.
