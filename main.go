@@ -647,7 +647,7 @@ func main() {
 	}
 
 	err = (MainWindow{AssignTo: &mw, Title: "LinuxOps｜Linux 服务器运维控制台", MinSize: Size{Width: 640, Height: 480}, Size: Size{Width: 780, Height: 600}, Layout: VBox{Margins: Margins{Left: 18, Top: 14, Right: 18, Bottom: 14}, Spacing: 10}, Children: []Widget{
-		Composite{Layout: HBox{Spacing: 12}, Children: []Widget{Label{Text: "LINUXOPS", Font: Font{PointSize: 22, Bold: true}}, Label{Text: "Linux 服务器批量运维平台  /  Ubuntu 优先适配"}, HSpacer{}, Label{Text: "WIN x64"}}},
+		Composite{Layout: HBox{Spacing: 12}, Children: []Widget{Label{Text: "LINUXOPS", Font: Font{PointSize: 22, Bold: true}}, Label{Text: "Linux 服务器批量运维平台  /  Ubuntu 优先适配"}}},
 		TabWidget{Pages: []TabPage{
 			{Title: "服务器资产", Content: ScrollView{Layout: VBox{Spacing: 8}, Children: []Widget{
 				Label{Text: "服务器清单（本地保存；密码使用 Windows DPAPI 加密）", Font: Font{Bold: true}},
