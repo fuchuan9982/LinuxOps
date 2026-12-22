@@ -52,13 +52,7 @@ func main() {
 
 	var mw *walk.MainWindow
 	var pageViews [7]*walk.Composite
-	showPage := func(index int) {
-		for i, page := range pageViews {
-			if page != nil {
-				page.SetVisible(i == index)
-			}
-		}
-	}
+	showPage := func(index int) { for i, page := range pageViews { if page != nil { page.SetVisible(i == index) } } }
 	var inventory, taskLog, inspectionOut, monitorOut, transferOut, opsOut *walk.TextEdit
 	var inspectID, monitorID, monitorInterval, transferID, localPath, remotePath, opsID, packageName, serviceName *walk.LineEdit
 	var name, address, port, username, keyPath, group, secret, command *walk.LineEdit
@@ -505,8 +499,7 @@ func main() {
 		}
 		id := strings.TrimSpace(monitorID.Text())
 		if id == "" {
-			walk.MsgBox(mw, "缺少目标", 
-[exit status 0]"请填写服务器资产 ID、名称或 IP。", walk.MsgBoxIconWarning)
+			walk.MsgBox(mw, "缺少目标", "请填写服务器资产 ID、名称或 IP。", walk.MsgBoxIconWarning)
 			return
 		}
 		seconds := 10
@@ -1015,100 +1008,71 @@ func main() {
 		Label{MinSize: Size{Height: 44}, Alignment: AlignHNearVCenter, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "LINUXOPS   |   Linux 服务器批量运维平台  /  Ubuntu 优先适配", Font: Font{PointSize: 18, Bold: true}},
 		Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 10}, Children: []Widget{
 			Composite{MinSize: Size{Width: 132}, MaxSize: Size{Width: 132}, Background: SolidColorBrush{Color: walk.RGB(29, 34, 42)}, Layout: VBox{Margins: Margins{Left: 8, Top: 10, Right: 8, Bottom: 10}, Spacing: 8}, Children: []Widget{
-				Label{Text: "工作区导航", Background: SolidColorBrush{Color: walk.RGB(29, 34, 42)}, TextColor: walk.RGB(145, 160, 180), Font: Font{PointSize: 9, Bo
-[exit status 0]ld: true}},
-				PushButton{Text: "▣  服务器资产", OnClicked: func() {
-					if pageViews[0] != nil {
-						showPage(0)
-					}
-				}},
-				PushButton{Text: "⌘  批量 SSH", OnClicked: func() {
-					if pageViews[1] != nil {
-						showPage(1)
-					}
-				}},
-				PushButton{Text: "▤  巡检报告", OnClicked: func() {
-					if pageViews[2] != nil {
-						showPage(2)
-					}
-				}},
-				PushButton{Text: "◉  实时监控", OnClicked: func() {
-					if pageViews[3] != nil {
-						showPage(3)
-					}
-				}},
-				PushButton{Text: "⇅  文件传输", OnClicked: func() {
-					if pageViews[4] != nil {
-						showPage(4)
-					}
-				}},
-				PushButton{Text: "⚙  软件与服务", OnClicked: func() {
-					if pageViews[5] != nil {
-						showPage(5)
-					}
-				}},
-				PushButton{Text: "☷  功能状态", OnClicked: func() {
-					if pageViews[6] != nil {
-						showPage(6)
-					}
-				}},
+				Label{Text: "工作区导航", Background: SolidColorBrush{Color: walk.RGB(29, 34, 42)}, TextColor: walk.RGB(145, 160, 180), Font: Font{PointSize: 9, Bold: true}},
+				PushButton{Text: "▣  服务器资产", OnClicked: func() { if pageViews[0] != nil { showPage(0) } }},
+				PushButton{Text: "⌘  批量 SSH", OnClicked: func() { if pageViews[1] != nil { showPage(1) } }},
+				PushButton{Text: "▤  巡检报告", OnClicked: func() { if pageViews[2] != nil { showPage(2) } }},
+				PushButton{Text: "◉  实时监控", OnClicked: func() { if pageViews[3] != nil { showPage(3) } }},
+				PushButton{Text: "⇅  文件传输", OnClicked: func() { if pageViews[4] != nil { showPage(4) } }},
+				PushButton{Text: "⚙  软件与服务", OnClicked: func() { if pageViews[5] != nil { showPage(5) } }},
+				PushButton{Text: "☷  功能状态", OnClicked: func() { if pageViews[6] != nil { showPage(6) } }},
 			}},
 			Composite{Layout: VBox{Spacing: 0}, Children: []Widget{
-				Composite{AssignTo: &pageViews[0], Visible: true, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{ScrollView{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{
-					Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "服务器清单（本地保存；密码使用 Windows DPAPI 加密）", Font: Font{Bold: true}},
-					Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 4}, Children: []Widget{
-						Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "关键词"}, LineEdit{AssignTo: &assetKeyword}}},
-						Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "分组（精确匹配）"}, LineEdit{AssignTo: &assetGroup}, PushButton{Text: "筛选", OnClicked: refresh}, PushButton{Text: "清除", OnClicked: func() { assetKeyword.SetText(""); assetGroup.SetText(""); refresh() }}}},
-					}},
-					TextEdit{AssignTo: &inventory, ReadOnly: true, VScroll: true, Font: Font{Family: "Consolas", PointSize: 9}, MinSize: Size{Height: 90}},
-					GroupBox{Title: "添加 / 编辑服务器", Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: Grid{Columns: 2, Spacing: 6}, Children: []Widget{
-						Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "编辑/删除 ID（留空为新增）"}, LineEdit{AssignTo: &editID}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "名称"}, LineEdit{AssignTo: &name},
-						Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "地址/IP"}, LineEdit{AssignTo: &address}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "SSH 端口"}, LineEdit{AssignTo: &port, Text: "22"},
-						Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "登录用户"}, LineEdit{AssignTo: &username, Text: "ubuntu"}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "私钥路径"}, LineEdit{AssignTo: &keyPath},
-						Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "分组"}, LineEdit{AssignTo: &group}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "登录密码"}, LineEdit{AssignTo: &secret, PasswordMode: true},
-						Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "凭据保护"}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "Windows DPAPI（当前用户）"},
-					}},
-					Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 4}, Children: []Widget{
-						Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "CSV 路径"}, LineEdit{AssignTo: &csvPath}}},
-						Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{PushButton{Text: "导入资产 CSV", OnClicked: importServers}, PushButton{Text: "导出资产 CSV", OnClicked: exportServers}}},
-					}},
+Composite{AssignTo: &pageViews[0], Visible: true, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{ScrollView{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{
+				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "服务器清单（本地保存；密码使用 Windows DPAPI 加密）", Font: Font{Bold: true}},
+				Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 4}, Children: []Widget{
+					Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "关键词"}, LineEdit{AssignTo: &assetKeyword}}},
+					Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "分组（精确匹配）"}, LineEdit{AssignTo: &assetGroup}, PushButton{Text: "筛选", OnClicked: refresh}, PushButton{Text: "清除", OnClicked: func() { assetKeyword.SetText(""); assetGroup.SetText(""); refresh() }}}},
 				}},
-					Composite{Background: SolidColorBrush{Color: walk.RGB(29, 34, 42)}, Layout: HBox{Margins: Margins{Left: 8, Top: 7, Right: 8, Bottom: 7}, Spacing: 7}, Children: []Widget{
-						PushButton{Text: "载入此 ID", OnClicked: loadServer}, PushButton{Text: "保存新增 / 编辑", OnClicked: addServer}, PushButton{Text: "启用 / 停用", OnClicked: toggleServer}, PushButton{Text: "删除此 ID", OnClicked: deleteServer}, PushButton{Text: "测试 SSH 连接", OnClicked: testConnection},
-					}},
+				TextEdit{AssignTo: &inventory, ReadOnly: true, VScroll: true, Font: Font{Family: "Consolas", PointSize: 9}, MinSize: Size{Height: 90}},
+				GroupBox{Title: "添加 / 编辑服务器", Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: Grid{Columns: 2, Spacing: 6}, Children: []Widget{
+					Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "编辑/删除 ID（留空为新增）"}, LineEdit{AssignTo: &editID}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "名称"}, LineEdit{AssignTo: &name},
+					Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "地址/IP"}, LineEdit{AssignTo: &address}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "SSH 端口"}, LineEdit{AssignTo: &port, Text: "22"},
+					Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "登录用户"}, LineEdit{AssignTo: &username, Text: "ubuntu"}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "私钥路径"}, LineEdit{AssignTo: &keyPath},
+					Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "分组"}, LineEdit{AssignTo: &group}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "登录密码"}, LineEdit{AssignTo: &secret, PasswordMode: true},
+					Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "凭据保护"}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "Windows DPAPI（当前用户）"},
 				}},
-				Composite{AssignTo: &pageViews[1], Visible: false, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{ScrollView{Layout: VBox{Spacing: 8}, Children: []Widget{
-					Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "必须明确填写服务器资产 ID（多个用英文逗号分隔）；不再默认对全部服务器执行。并发 5 · 单台连接超时 15 秒"},
-					Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "目标 ID"}, LineEdit{AssignTo: &batchTargets}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "命令"}, LineEdit{AssignTo: &command, Text: "hostname && uptime"}, PushButton{Text: "确认并执行", OnClicked: batchRun}, PushButton{Text: "取消当前任务", OnClicked: cancelBatch}, PushButton{Text: "导出任务报告", OnClicked: exportTasks}}},
-					Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "任务输出 / 逐台结果", Font: Font{Bold: true}}, TextEdit{AssignTo: &taskLog, ReadOnly: true, VScroll: true, HScroll: true, Font: Font{Family: "Consolas", PointSize: 9}},
-				}}}},
-				Composite{AssignTo: &pageViews[2], Visible: false, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{ScrollView{Layout: VBox{Spacing: 8}, Children: []Widget{
-					Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "输入服务器资产 ID、名称或 IP；执行只读巡检。"}, Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "目标服务器"}, LineEdit{AssignTo: &inspectID}, PushButton{Text: "开始巡检", OnClicked: inspectOne}, PushButton{Text: "批量巡检", OnClicked: inspectBatch}, PushButton{Text: "停止巡检", OnClicked: func() {
-						if inspectionCancel != nil {
-							inspectionCancel()
-						}
-					}}, PushButton{Text: "导出 CSV 报告", OnClicked: exportInspection}, PushButton{Text: "导出 HTML 报告", OnClicked: exportInspectionHTML}}}, TextEdit{AssignTo: &inspectionOut, ReadOnly: true, VScroll: true, HScroll: true, Font: Font{Family: "Consolas", PointSize: 9}},
-				}}}},
-				Composite{AssignTo: &pageViews[3], Visible: false, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{ScrollView{Layout: VBox{Spacing: 8}, Children: []Widget{
-					Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "支持手动采样和自动轮询；CPU、内存、Swap、磁盘、负载、运行时间及网络累计流量。"}, Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "目标服务器（多个用逗号分隔）"}, LineEdit{AssignTo: &monitorID}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "间隔秒"}, LineEdit{AssignTo: &monitorInterval, Text: "10"}, PushButton{Text: "单机采样", OnClicked: monitorOne}, PushButton{Text: "批量概览采样", OnClicked: monitorOverview}, PushButton{Text: "停止批量采样", OnClicked: stopOverview}, PushButton{Text: "开始单机自动监控", OnClicked: startMonitor}, PushButton{Text: "停止单机监控", OnClicked: stopMonitor}}}, TextEdit{AssignTo: &monitorOut, ReadOnly: true, VScroll: true, Font: Font{Family: "Consolas", PointSize: 10}},
-				}}}},
-				Composite{AssignTo: &pageViews[4], Visible: false, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{ScrollView{Layout: VBox{Spacing: 8}, Children: []Widget{
-					Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "SFTP 上传/下载。请填写目标服务器 ID、名称或 IP，以及完整路径。"}, Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: Grid{Columns: 2, Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "目标服务器"}, LineEdit{AssignTo: &transferID}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "本地文件路径"}, LineEdit{AssignTo: &localPath}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "远程文件路径"}, LineEdit{AssignTo: &remotePath}}}, Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{PushButton{Text: "上传到服务器", OnClicked: func() { transfer(true) }}, PushButton{Text: "从服务器下载", OnClicked: func() { transfer(false) }}}}, TextEdit{AssignTo: &transferOut, ReadOnly: true, VScroll: true},
-				}}}},
-				Composite{AssignTo: &pageViews[5], Visible: false, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{ScrollView{Layout: VBox{Spacing: 8}, Children: []Widget{
-					Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "目标服务器可填写多个 ID/名称/IP（英文逗号分隔）。批量安装默认并发 5；批量重启需双重确认。远端需配置 sudo -n 权限。"}, Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: Grid{Columns: 2, Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "目标服务器"}, LineEdit{AssignTo: &opsID}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "软件包名"}, LineEdit{AssignTo: &packageName}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "服务名"}, LineEdit{AssignTo: &serviceName}}}, Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 6}, Children: []Widget{PushButton{Text: "安装软件包", OnClicked: installPackage}, PushButton{Text: "批量安装", OnClicked: func() { batchOps(false) }}, PushButton{Text: "批量重启服务器…", OnClicked: func() { batchOps(true) }}, PushButton{Text: "停止批量任务", OnClicked: func() {
-						if opsBatchCancel != nil {
-							opsBatchCancel()
-						}
-					}}, PushButton{Text: "服务状态", OnClicked: func() { serviceAction("status") }}, PushButton{Text: "启动", OnClicked: func() { serviceAction("start") }}, PushButton{Text: "停止", OnClicked: func() { serviceAction("stop") }}, PushButton{Text: "重启服务", OnClicked: func() { serviceAction("restart") }}, PushButton{Text: "重启服务器…", OnClicked: reboot}}}, TextEdit{AssignTo: &opsOut, ReadOnly: true, VScroll: true},
-				}}}},
-				Composite{AssignTo: &pageViews[6], Visible: false, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 10}, Children: []Widget{
-					Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "已接入：服务器资产本地保存、批量 SSH 执行、DPAPI 凭据加密、严格 known_hosts 主机指纹校验。", Font: Font{Bold: true}},
-					Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "后端模块已具备：巡检采集、CPU/内存/磁盘/网络指标、SFTP 传输、软件包与 systemd 操作、任务 CSV 导出。"},
-					Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "已接入界面：单机/批量巡检（并发 5、可取消）、巡检报告、单机/多机监控采样、自动轮询与失败退避、最近采样历史、SFTP 文件传输、软件安装、systemd 服务操作、双重确认重启、任务 CSV 报告导出。多机监控支持最多 500 台目标、并发上限 5、取消任务；历史记录仅保存在当前会话内。"},
-					Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "安全：未知 SSH 主机指纹不会自动信任；批量命令执行前需确认；不把密码写入资产 JSON。关闭窗口时会请求取消批量 SSH、批量巡检、批量运维、单机监控和多机监控任务。"},
+				Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 4}, Children: []Widget{
+					Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "CSV 路径"}, LineEdit{AssignTo: &csvPath}}},
+					Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{PushButton{Text: "导入资产 CSV", OnClicked: importServers}, PushButton{Text: "导出资产 CSV", OnClicked: exportServers}}},
 				}},
+			}}},
+			Composite{Background: SolidColorBrush{Color: walk.RGB(29, 34, 42)}, Layout: HBox{Margins: Margins{Left: 8, Top: 7, Right: 8, Bottom: 7}, Spacing: 7}, Children: []Widget{
+				PushButton{Text: "载入此 ID", OnClicked: loadServer}, PushButton{Text: "保存新增 / 编辑", OnClicked: addServer}, PushButton{Text: "启用 / 停用", OnClicked: toggleServer}, PushButton{Text: "删除此 ID", OnClicked: deleteServer}, PushButton{Text: "测试 SSH 连接", OnClicked: testConnection},
+			}},
+		}},
+Composite{AssignTo: &pageViews[1], Visible: false, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{ScrollView{Layout: VBox{Spacing: 8}, Children: []Widget{
+				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "必须明确填写服务器资产 ID（多个用英文逗号分隔）；不再默认对全部服务器执行。并发 5 · 单台连接超时 15 秒"},
+				Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "目标 ID"}, LineEdit{AssignTo: &batchTargets}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "命令"}, LineEdit{AssignTo: &command, Text: "hostname && uptime"}, PushButton{Text: "确认并执行", OnClicked: batchRun}, PushButton{Text: "取消当前任务", OnClicked: cancelBatch}, PushButton{Text: "导出任务报告", OnClicked: exportTasks}}},
+				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "任务输出 / 逐台结果", Font: Font{Bold: true}}, TextEdit{AssignTo: &taskLog, ReadOnly: true, VScroll: true, HScroll: true, Font: Font{Family: "Consolas", PointSize: 9}},
 			}}}},
+Composite{AssignTo: &pageViews[2], Visible: false, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{ScrollView{Layout: VBox{Spacing: 8}, Children: []Widget{
+				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "输入服务器资产 ID、名称或 IP；执行只读巡检。"}, Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "目标服务器"}, LineEdit{AssignTo: &inspectID}, PushButton{Text: "开始巡检", OnClicked: inspectOne}, PushButton{Text: "批量巡检", OnClicked: inspectBatch}, PushButton{Text: "停止巡检", OnClicked: func() {
+					if inspectionCancel != nil {
+						inspectionCancel()
+					}
+				}}, PushButton{Text: "导出 CSV 报告", OnClicked: exportInspection}, PushButton{Text: "导出 HTML 报告", OnClicked: exportInspectionHTML}}}, TextEdit{AssignTo: &inspectionOut, ReadOnly: true, VScroll: true, HScroll: true, Font: Font{Family: "Consolas", PointSize: 9}},
+			}}}},
+Composite{AssignTo: &pageViews[3], Visible: false, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{ScrollView{Layout: VBox{Spacing: 8}, Children: []Widget{
+				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "支持手动采样和自动轮询；CPU、内存、Swap、磁盘、负载、运行时间及网络累计流量。"}, Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "目标服务器（多个用逗号分隔）"}, LineEdit{AssignTo: &monitorID}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "间隔秒"}, LineEdit{AssignTo: &monitorInterval, Text: "10"}, PushButton{Text: "单机采样", OnClicked: monitorOne}, PushButton{Text: "批量概览采样", OnClicked: monitorOverview}, PushButton{Text: "停止批量采样", OnClicked: stopOverview}, PushButton{Text: "开始单机自动监控", OnClicked: startMonitor}, PushButton{Text: "停止单机监控", OnClicked: stopMonitor}}}, TextEdit{AssignTo: &monitorOut, ReadOnly: true, VScroll: true, Font: Font{Family: "Consolas", PointSize: 10}},
+			}}}},
+Composite{AssignTo: &pageViews[4], Visible: false, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{ScrollView{Layout: VBox{Spacing: 8}, Children: []Widget{
+				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "SFTP 上传/下载。请填写目标服务器 ID、名称或 IP，以及完整路径。"}, Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: Grid{Columns: 2, Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "目标服务器"}, LineEdit{AssignTo: &transferID}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "本地文件路径"}, LineEdit{AssignTo: &localPath}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "远程文件路径"}, LineEdit{AssignTo: &remotePath}}}, Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{PushButton{Text: "上传到服务器", OnClicked: func() { transfer(true) }}, PushButton{Text: "从服务器下载", OnClicked: func() { transfer(false) }}}}, TextEdit{AssignTo: &transferOut, ReadOnly: true, VScroll: true},
+			}}}},
+Composite{AssignTo: &pageViews[5], Visible: false, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{ScrollView{Layout: VBox{Spacing: 8}, Children: []Widget{
+				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "目标服务器可填写多个 ID/名称/IP（英文逗号分隔）。批量安装默认并发 5；批量重启需双重确认。远端需配置 sudo -n 权限。"}, Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: Grid{Columns: 2, Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "目标服务器"}, LineEdit{AssignTo: &opsID}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "软件包名"}, LineEdit{AssignTo: &packageName}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "服务名"}, LineEdit{AssignTo: &serviceName}}}, Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 6}, Children: []Widget{PushButton{Text: "安装软件包", OnClicked: installPackage}, PushButton{Text: "批量安装", OnClicked: func() { batchOps(false) }}, PushButton{Text: "批量重启服务器…", OnClicked: func() { batchOps(true) }}, PushButton{Text: "停止批量任务", OnClicked: func() {
+					if opsBatchCancel != nil {
+						opsBatchCancel()
+					}
+				}}, PushButton{Text: "服务状态", OnClicked: func() { serviceAction("status") }}, PushButton{Text: "启动", OnClicked: func() { serviceAction("start") }}, PushButton{Text: "停止", OnClicked: func() { serviceAction("stop") }}, PushButton{Text: "重启服务", OnClicked: func() { serviceAction("restart") }}, PushButton{Text: "重启服务器…", OnClicked: reboot}}}, TextEdit{AssignTo: &opsOut, ReadOnly: true, VScroll: true},
+			}}}},
+Composite{AssignTo: &pageViews[6], Visible: false, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 10}, Children: []Widget{
+				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "已接入：服务器资产本地保存、批量 SSH 执行、DPAPI 凭据加密、严格 known_hosts 主机指纹校验。", Font: Font{Bold: true}},
+				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "后端模块已具备：巡检采集、CPU/内存/磁盘/网络指标、SFTP 传输、软件包与 systemd 操作、任务 CSV 导出。"},
+				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "已接入界面：单机/批量巡检（并发 5、可取消）、巡检报告、单机/多机监控采样、自动轮询与失败退避、最近采样历史、SFTP 文件传输、软件安装、systemd 服务操作、双重确认重启、任务 CSV 报告导出。多机监控支持最多 500 台目标、并发上限 5、取消任务；历史记录仅保存在当前会话内。"},
+				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "安全：未知 SSH 主机指纹不会自动信任；批量命令执行前需确认；不把密码写入资产 JSON。关闭窗口时会请求取消批量 SSH、批量巡检、批量运维、单机监控和多机监控任务。"},
+			}},
+}}}},
 		Label{AssignTo: &status, Background: SolidColorBrush{Color: walk.RGB(20, 23, 29)}, TextColor: walk.RGB(150, 160, 174), Text: "正在加载资产...", Font: Font{Family: "Segoe UI", PointSize: 9}},
 	}}).Create()
 	if err != nil {
@@ -1140,18 +1104,10 @@ func main() {
 	// Keep the first-run window inside conservative desktop bounds. Some CI/Wine
 	// environments report a virtual screen larger than the visible desktop.
 	width, height := 1100, 760
-	if screenW > 0 && width > screenW-24 {
-		width = screenW - 24
-	}
-	if screenH > 0 && height > screenH-64 {
-		height = screenH - 64
-	}
-	if width < 580 {
-		width = 580
-	}
-	if height < 480 {
-		height = 480
-	}
+	if screenW > 0 && width > screenW-24 { width = screenW-24 }
+	if screenH > 0 && height > screenH-64 { height = screenH-64 }
+	if width < 580 { width = 580 }
+	if height < 480 { height = 480 }
 	x, y := 12, 12
 	_ = mw.SetBoundsPixels(walk.Rectangle{X: x, Y: y, Width: width, Height: height})
 	applyDarkTheme(mw, []*walk.LineEdit{inspectID, monitorID, monitorInterval, transferID, localPath, remotePath, opsID, packageName, serviceName, name, address, port, username, keyPath, group, secret, command, editID, csvPath, batchTargets, assetKeyword, assetGroup}, []*walk.TextEdit{inventory, taskLog, inspectionOut, monitorOut, transferOut, opsOut})
@@ -1168,9 +1124,7 @@ func applyDarkTheme(mw *walk.MainWindow, lineEdits []*walk.LineEdit, textEdits [
 		return
 	}
 	background, err := walk.NewSolidColorBrush(walk.RGB(25, 28, 34))
-	if err == nil {
-		mw.SetBackground(background)
-	}
+	if err == nil { mw.SetBackground(background) }
 	theme, _ := syscall.UTF16PtrFromString("DarkMode_Explorer")
 	if theme != nil {
 		_ = win.SetWindowTheme(mw.Handle(), theme, nil)
@@ -1185,16 +1139,10 @@ func applyDarkTheme(mw *walk.MainWindow, lineEdits []*walk.LineEdit, textEdits [
 	controlBackground, controlErr := walk.NewSolidColorBrush(walk.RGB(34, 39, 48))
 	if controlErr == nil {
 		for _, edit := range lineEdits {
-			if edit != nil {
-				edit.SetBackground(controlBackground)
-				edit.SetTextColor(walk.RGB(235, 238, 242))
-			}
+			if edit != nil { edit.SetBackground(controlBackground); edit.SetTextColor(walk.RGB(235, 238, 242)) }
 		}
 		for _, edit := range textEdits {
-			if edit != nil {
-				edit.SetBackground(controlBackground)
-				edit.SetTextColor(walk.RGB(235, 238, 242))
-			}
+			if edit != nil { edit.SetBackground(controlBackground); edit.SetTextColor(walk.RGB(235, 238, 242)) }
 		}
 	}
 	// DWMWA_USE_IMMERSIVE_DARK_MODE is 20 on current Windows 11 and 19
@@ -1208,8 +1156,7 @@ func applyDarkTheme(mw *walk.MainWindow, lineEdits []*walk.LineEdit, textEdits [
 	}
 }
 
-// setResizableWindow enables standard W
-[exit status 0]indows sizing behavior on the main window.
+// setResizableWindow enables standard Windows sizing behavior on the main window.
 func setResizableWindow(hwnd win.HWND) {
 	user32 := syscall.NewLazyDLL("user32.dll")
 	getStyle := user32.NewProc("GetWindowLongPtrW")
@@ -1217,13 +1164,13 @@ func setResizableWindow(hwnd win.HWND) {
 	setPos := user32.NewProc("SetWindowPos")
 
 	const (
-		gwlStyle        = ^uintptr(15) // -16 (GWL_STYLE)
-		wsThickFrame    = uintptr(0x00040000)
-		wsMaximizeBox   = uintptr(0x00010000)
-		wsMinimizeBox   = uintptr(0x00020000)
-		swpNoSize       = uintptr(0x0001)
-		swpNoMove       = uintptr(0x0002)
-		swpNoZOrder     = uintptr(0x0004)
+		gwlStyle       = ^uintptr(15) // -16 (GWL_STYLE)
+		wsThickFrame   = uintptr(0x00040000)
+		wsMaximizeBox  = uintptr(0x00010000)
+		wsMinimizeBox  = uintptr(0x00020000)
+		swpNoSize      = uintptr(0x0001)
+		swpNoMove      = uintptr(0x0002)
+		swpNoZOrder    = uintptr(0x0004)
 		swpFrameChanged = uintptr(0x0020)
 	)
 	style, _, _ := getStyle.Call(uintptr(hwnd), gwlStyle)
@@ -1231,4 +1178,3 @@ func setResizableWindow(hwnd win.HWND) {
 	setStyle.Call(uintptr(hwnd), gwlStyle, style)
 	setPos.Call(uintptr(hwnd), 0, 0, 0, 0, 0, swpNoSize|swpNoMove|swpNoZOrder|swpFrameChanged)
 }
-[exit status 0]
