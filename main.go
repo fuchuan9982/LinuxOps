@@ -645,6 +645,14 @@ func main() {
 		walk.MsgBox(nil, "LinuxOps 启动失败", err.Error(), walk.MsgBoxIconError)
 		return
 	}
+	mw.Closing().Attach(func(canceled *bool, reason walk.CloseReason) {
+		if batchCancel != nil {
+			batchCancel()
+		}
+		if monitorCancel != nil {
+			monitorCancel()
+		}
+	})
 	refresh()
 	log("LinuxOps 工作台已启动。首次连接前，请先通过可信渠道核验服务器指纹并写入 known_hosts。")
 	mw.Run()
