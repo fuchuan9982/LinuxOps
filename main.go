@@ -50,6 +50,7 @@ func main() {
 	var inventory, taskLog, inspectionOut, monitorOut, transferOut, opsOut *walk.TextEdit
 	var inspectID, monitorID, transferID, localPath, remotePath, opsID, packageName, serviceName *walk.LineEdit
 	var name, address, port, username, keyPath, group, secret, command *walk.LineEdit
+	var editID, csvPath, batchTargets *walk.LineEdit
 	var status *walk.Label
 	refresh := func() {
 		if inventory == nil {
@@ -255,19 +256,24 @@ func main() {
 				return
 			}
 		}
-		s := model.Server{ID: fmt.Sprintf("srv-%d", time.Now().UnixNano()), Name: strings.TrimSpace(name.Text()), Address: strings.TrimSpace(address.Text()), Username: strings.TrimSpace(username.Text()), Port: p, KeyPath: strings.TrimSpace(keyPath.Text()), Group: strings.TrimSpace(group.Text()), Enabled: true}
+		id := strings.TrimSpace(editID.Text())
+		if id == "" {
+			id = fmt.Sprintf("srv-%d", time.Now().UnixNano())
+		}
+		s := model.Server{ID: id, Name: strings.TrimSpace(name.Text()), Address: strings.TrimSpace(address.Text()), Username: strings.TrimSpace(username.Text()), Port: p, KeyPath: strings.TrimSpace(keyPath.Text()), Group: strings.TrimSpace(group.Text()), Enabled: true}
 		if s.Name == "" || s.Address == "" || s.Username == "" {
 			walk.MsgBox(mw, "输入错误", "名称、地址和用户名不能为空", walk.MsgBoxIconWarning)
 			return
 		}
-		store.UpsertServer(s)
 		if strings.TrimSpace(secret.Text()) != "" {
 			if e := vault.Set(s.ID, secret.Text()); e != nil {
 				walk.MsgBox(mw, "凭据保存失败", e.Error(), walk.MsgBoxIconError)
 				return
 			}
 		}
+		store.UpsertServer(s)
 		secret.SetText("")
+		editID.SetText("")
 		name.SetText("")
 		address.SetText("")
 		keyPath.SetText("")
@@ -278,16 +284,139 @@ func main() {
 			refresh()
 		}
 	}
+	loadServer := func() {
+		id := strings.TrimSpace(editID.Text())
+		if id == "" {
+			walk.MsgBox(mw, "提示", "请先填写服务器资产 ID", walk.MsgBoxIconWarning)
+			return
+		}
+		for _, v := range store.Snapshot().Servers {
+			if v.ID == id {
+				name.SetText(v.Name)
+				address.SetText(v.Address)
+				port.SetText(fmt.Sprint(v.Port))
+				username.SetText(v.Username)
+				keyPath.SetText(v.KeyPath)
+				group.SetText(v.Group)
+				secret.SetText("")
+				log("已载入资产编辑表单：" + id + "（密码不会回显）")
+				return
+			}
+		}
+		walk.MsgBox(mw, "未找到", "没有这个资产 ID", walk.MsgBoxIconWarning)
+	}
+	deleteServer := func() {
+		id := strings.TrimSpace(editID.Text())
+		if id == "" {
+			walk.MsgBox(mw, "提示", "请在编辑/删除 ID 中填写服务器资产 ID", walk.MsgBoxIconWarning)
+			return
+		}
+		if walk.MsgBox(mw, "确认删除", "删除资产记录："+id+"？凭据文件中的密文不会自动清除。", walk.MsgBoxOKCancel|walk.MsgBoxIconWarning) != walk.DlgCmdOK {
+			return
+		}
+		found := false
+		for _, v := range store.Snapshot().Servers {
+			if v.ID == id {
+				found = true
+				break
+			}
+		}
+		if !found {
+			walk.MsgBox(mw, "未找到", "没有这个资产 ID", walk.MsgBoxIconWarning)
+			return
+		}
+		store.DeleteServer(id)
+		if e := store.Save(); e != nil {
+			walk.MsgBox(mw, "删除失败", e.Error(), walk.MsgBoxIconError)
+			return
+		}
+		if e := vault.Delete(id); e != nil && !os.IsNotExist(e) {
+			log("资产已删除，但清理凭据失败：" + e.Error())
+		}
+		editID.SetText("")
+		refresh()
+		log("已删除资产及其本地凭据：" + id)
+	}
+	importServers := func() {
+		path := strings.TrimSpace(csvPath.Text())
+		if path == "" {
+			walk.MsgBox(mw, "提示", "请填写 CSV 文件完整路径", walk.MsgBoxIconWarning)
+			return
+		}
+		servers, e := storage.ImportCSV(path)
+		if e != nil {
+			walk.MsgBox(mw, "导入失败", e.Error(), walk.MsgBoxIconError)
+			return
+		}
+		for _, v := range servers {
+			store.UpsertServer(v)
+		}
+		if e = store.Save(); e != nil {
+			walk.MsgBox(mw, "保存失败", e.Error(), walk.MsgBoxIconError)
+			return
+		}
+		refresh()
+		log(fmt.Sprintf("CSV 导入完成：%d 台；不会导入密码/私钥内容", len(servers)))
+	}
+	exportServers := func() {
+		path := strings.TrimSpace(csvPath.Text())
+		if path == "" {
+			walk.MsgBox(mw, "提示", "请填写 CSV 导出完整路径", walk.MsgBoxIconWarning)
+			return
+		}
+		if e := storage.ExportCSV(path, store.Snapshot().Servers); e != nil {
+			walk.MsgBox(mw, "导出失败", e.Error(), walk.MsgBoxIconError)
+			return
+		}
+		walk.MsgBox(mw, "导出完成", "资产 CSV 已导出（不含密码和私钥内容）：\r\n"+path, walk.MsgBoxIconInformation)
+	}
 	batchRun := func() {
 		cmd := strings.TrimSpace(command.Text())
 		if cmd == "" {
 			walk.MsgBox(mw, "提示", "请输入要执行的命令", walk.MsgBoxIconWarning)
 			return
 		}
-		if walk.MsgBox(mw, "确认批量执行", "即将在所有已启用服务器执行：\r\n\r\n"+cmd+"\r\n\r\n请确认命令安全且目标正确。", walk.MsgBoxOKCancel|walk.MsgBoxIconWarning) != walk.DlgCmdOK {
+		rawTargets := strings.TrimSpace(batchTargets.Text())
+		if rawTargets == "" {
+			walk.MsgBox(mw, "必须选择目标", "请填写要执行的服务器资产 ID，多个 ID 用英文逗号分隔。不会默认选择全部服务器。", walk.MsgBoxIconWarning)
 			return
 		}
-		servers := store.Snapshot().Servers
+		requested := make([]string, 0)
+		seenTargets := map[string]bool{}
+		for _, id := range strings.Split(rawTargets, ",") {
+			id = strings.TrimSpace(id)
+			if id != "" && !seenTargets[id] {
+				requested = append(requested, id)
+				seenTargets[id] = true
+			}
+		}
+		all := store.Snapshot().Servers
+		servers := make([]model.Server, 0, len(requested))
+		for _, id := range requested {
+			found := false
+			for _, v := range all {
+				if v.ID == id {
+					found = true
+					if !v.Enabled {
+						walk.MsgBox(mw, "目标已停用", "服务器 "+id+" 已停用，不能执行。", walk.MsgBoxIconWarning)
+						return
+					}
+					servers = append(servers, v)
+					break
+				}
+			}
+			if !found {
+				walk.MsgBox(mw, "目标不存在", "找不到服务器资产 ID："+id, walk.MsgBoxIconWarning)
+				return
+			}
+		}
+		if len(servers) == 0 {
+			walk.MsgBox(mw, "提示", "没有有效目标", walk.MsgBoxIconWarning)
+			return
+		}
+		if walk.MsgBox(mw, "确认批量执行", fmt.Sprintf("目标 %d 台（仅限明确填写的资产 ID）\r\n\r\n命令：\r\n%s\r\n\r\n请确认命令安全且目标正确。", len(servers), cmd), walk.MsgBoxOKCancel|walk.MsgBoxIconWarning) != walk.DlgCmdOK {
+			return
+		}
 		log(fmt.Sprintf("开始批量任务，目标 %d 台，并发上限 5", len(servers)))
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
@@ -318,17 +447,18 @@ func main() {
 			{Title: "服务器资产", Layout: VBox{Spacing: 8}, Children: []Widget{
 				Label{Text: "服务器清单（本地保存；密码使用 Windows DPAPI 加密）", Font: Font{Bold: true}},
 				TextEdit{AssignTo: &inventory, ReadOnly: true, VScroll: true, Font: Font{Family: "Consolas", PointSize: 10}, MinSize: Size{Height: 220}},
-				GroupBox{Title: "添加服务器", Layout: Grid{Columns: 4, Spacing: 8}, Children: []Widget{
-					Label{Text: "名称"}, LineEdit{AssignTo: &name}, Label{Text: "地址/IP"}, LineEdit{AssignTo: &address},
-					Label{Text: "SSH 端口"}, LineEdit{AssignTo: &port, Text: "22"}, Label{Text: "登录用户"}, LineEdit{AssignTo: &username, Text: "ubuntu"},
-					Label{Text: "私钥路径"}, LineEdit{AssignTo: &keyPath}, Label{Text: "分组"}, LineEdit{AssignTo: &group},
-					Label{Text: "登录密码"}, LineEdit{AssignTo: &secret, PasswordMode: true}, Label{Text: "凭据保护"}, Label{Text: "Windows DPAPI（当前用户）"},
-					HSpacer{}, HSpacer{}, PushButton{Text: "添加到资产库", OnClicked: addServer}, PushButton{Text: "刷新列表", OnClicked: refresh},
+				GroupBox{Title: "添加 / 编辑服务器", Layout: Grid{Columns: 4, Spacing: 8}, Children: []Widget{
+					Label{Text: "编辑/删除 ID（留空为新增）"}, LineEdit{AssignTo: &editID}, Label{Text: "名称"}, LineEdit{AssignTo: &name},
+					Label{Text: "地址/IP"}, LineEdit{AssignTo: &address}, Label{Text: "SSH 端口"}, LineEdit{AssignTo: &port, Text: "22"},
+					Label{Text: "登录用户"}, LineEdit{AssignTo: &username, Text: "ubuntu"}, Label{Text: "私钥路径"}, LineEdit{AssignTo: &keyPath},
+					Label{Text: "分组"}, LineEdit{AssignTo: &group}, Label{Text: "登录密码"}, LineEdit{AssignTo: &secret, PasswordMode: true},
+					Label{Text: "凭据保护"}, Label{Text: "Windows DPAPI（当前用户）"}, PushButton{Text: "载入此 ID", OnClicked: loadServer}, PushButton{Text: "保存新增/编辑", OnClicked: addServer}, PushButton{Text: "删除此 ID", OnClicked: deleteServer},
 				}},
+				Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "CSV 路径"}, LineEdit{AssignTo: &csvPath}, PushButton{Text: "导入资产 CSV", OnClicked: importServers}, PushButton{Text: "导出资产 CSV", OnClicked: exportServers}}},
 			}},
 			{Title: "批量 SSH", Layout: VBox{Spacing: 8}, Children: []Widget{
-				Label{Text: "对所有已启用服务器执行命令 · 默认并发 5 · 单台连接超时 15 秒"},
-				Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "命令", MinSize: Size{Width: 55}}, LineEdit{AssignTo: &command, Text: "hostname && uptime"}, PushButton{Text: "确认并执行", OnClicked: batchRun}, PushButton{Text: "导出任务报告", OnClicked: exportTasks}}},
+				Label{Text: "必须明确填写服务器资产 ID（多个用英文逗号分隔）；不再默认对全部服务器执行。并发 5 · 单台连接超时 15 秒"},
+				Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "目标 ID"}, LineEdit{AssignTo: &batchTargets}, Label{Text: "命令"}, LineEdit{AssignTo: &command, Text: "hostname && uptime"}, PushButton{Text: "确认并执行", OnClicked: batchRun}, PushButton{Text: "导出任务报告", OnClicked: exportTasks}}},
 				Label{Text: "任务输出 / 逐台结果", Font: Font{Bold: true}}, TextEdit{AssignTo: &taskLog, ReadOnly: true, VScroll: true, HScroll: true, Font: Font{Family: "Consolas", PointSize: 9}},
 			}},
 			{Title: "巡检报告", Layout: VBox{Spacing: 8}, Children: []Widget{
@@ -360,3 +490,4 @@ func main() {
 	log("LinuxOps 工作台已启动。首次连接前，请先通过可信渠道核验服务器指纹并写入 known_hosts。")
 	mw.Run()
 }
+[exit status 0]
