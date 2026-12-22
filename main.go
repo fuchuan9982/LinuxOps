@@ -48,18 +48,37 @@ func main() {
 
 	var mw *walk.MainWindow
 	var inventory, taskLog, inspectionOut, monitorOut, transferOut, opsOut *walk.TextEdit
-	var inspectID, monitorID, transferID, localPath, remotePath, opsID, packageName, serviceName *walk.LineEdit
+	var inspectID, monitorID, monitorInterval, transferID, localPath, remotePath, opsID, packageName, serviceName *walk.LineEdit
 	var name, address, port, username, keyPath, group, secret, command *walk.LineEdit
-	var editID, csvPath, batchTargets *walk.LineEdit
+	var editID, csvPath, batchTargets, assetKeyword, assetGroup *walk.LineEdit
 	var status *walk.Label
+	var monitorCancel context.CancelFunc
 	refresh := func() {
 		if inventory == nil {
 			return
 		}
 		st := store.Snapshot()
+		keyword := ""
+		groupFilter := ""
+		if assetKeyword != nil {
+			keyword = strings.ToLower(strings.TrimSpace(assetKeyword.Text()))
+		}
+		if assetGroup != nil {
+			groupFilter = strings.TrimSpace(assetGroup.Text())
+		}
+		filtered := make([]model.Server, 0, len(st.Servers))
+		for _, s := range st.Servers {
+			if groupFilter != "" && !strings.EqualFold(strings.TrimSpace(s.Group), groupFilter) {
+				continue
+			}
+			if keyword != "" && !strings.Contains(strings.ToLower(s.ID+" "+s.Name+" "+s.Address+" "+s.Username+" "+s.Group), keyword) {
+				continue
+			}
+			filtered = append(filtered, s)
+		}
 		var b strings.Builder
-		fmt.Fprintf(&b, "共 %d 台服务器\r\n\r\n", len(st.Servers))
-		for i, s := range st.Servers {
+		fmt.Fprintf(&b, "显示 %d / %d 台服务器\r\n分组筛选：%s\r\n\r\n", len(filtered), len(st.Servers), groupFilter)
+		for i, s := range filtered {
 			state := "启用"
 			if !s.Enabled {
 				state = "停用"
@@ -92,7 +111,10 @@ func main() {
 		if !target.Enabled {
 			return nil, fmt.Errorf("该服务器已停用")
 		}
-		password, _ := vault.Get(target.ID)
+		password, credentialErr := vault.Get(target.ID)
+		if credentialErr != nil && !os.IsNotExist(credentialErr) {
+			return nil, fmt.Errorf("读取本地凭据失败：%w", credentialErr)
+		}
 		target.Password = password
 		return sshclient.Dial(*target, "", 15*time.Second)
 	}
@@ -140,6 +162,76 @@ func main() {
 				monitorOut.SetText(fmt.Sprintf("采样时间：%s\r\nCPU：%.1f%%\r\n内存：%.1f%%\r\nSwap：%.1f%%\r\n根分区：%.1f%%\r\nLoad 1m：%.2f\r\n运行时间：%s 秒\r\n网络累计接收：%d bytes\r\n网络累计发送：%d bytes", m.At.Format("2006-01-02 15:04:05"), m.CPUPercent, m.MemoryPercent, m.SwapPercent, m.DiskPercent, m.Load1, m.Uptime, m.RXBytes, m.TXBytes))
 			})
 		}()
+	}
+	startMonitor := func() {
+		if monitorCancel != nil {
+			walk.MsgBox(mw, "监控已运行", "当前已有自动监控任务，请先停止再重新启动。", walk.MsgBoxIconInformation)
+			return
+		}
+		id := strings.TrimSpace(monitorID.Text())
+		if id == "" {
+			walk.MsgBox(mw, "缺少目标", "请填写服务器资产 ID、名称或 IP。", walk.MsgBoxIconWarning)
+			return
+		}
+		seconds := 10
+		if strings.TrimSpace(monitorInterval.Text()) != "" {
+			if _, e := fmt.Sscanf(monitorInterval.Text(), "%d", &seconds); e != nil || seconds < 5 || seconds > 300 {
+				walk.MsgBox(mw, "采样间隔无效", "自动采样间隔必须为 5–300 秒。", walk.MsgBoxIconWarning)
+				return
+			}
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		monitorCancel = cancel
+		monitorOut.SetText(fmt.Sprintf("自动监控已启动：每 %d 秒采样一次。", seconds))
+		go func() {
+			ticker := time.NewTicker(time.Duration(seconds) * time.Second)
+			defer ticker.Stop()
+			for {
+				c, e := connect(id)
+				if e == nil {
+					var m model.Metric
+					m, e = monitor.Sample(c)
+					_ = c.Close()
+					if e == nil {
+						msg := fmt.Sprintf("采样时间：%s\r\nCPU：%.1f%%\r\n内存：%.1f%%\r\nSwap：%.1f%%\r\n根分区：%.1f%%\r\nLoad 1m：%.2f\r\n运行时间：%s 秒\r\n网络累计接收：%d bytes\r\n网络累计发送：%d bytes\r\n\r\n自动采样间隔：%d 秒", m.At.Format("2006-01-02 15:04:05"), m.CPUPercent, m.MemoryPercent, m.SwapPercent, m.DiskPercent, m.Load1, m.Uptime, m.RXBytes, m.TXBytes, seconds)
+						if ctx.Err() == nil {
+							mw.Synchronize(func() {
+								if ctx.Err() == nil {
+									monitorOut.SetText(msg)
+								}
+							})
+						}
+					} else if ctx.Err() == nil {
+						errText := e.Error()
+						mw.Synchronize(func() {
+							if ctx.Err() == nil {
+								monitorOut.SetText("采样失败：" + errText)
+							}
+						})
+					}
+				} else if ctx.Err() == nil {
+					errText := e.Error()
+					mw.Synchronize(func() {
+						if ctx.Err() == nil {
+							monitorOut.SetText("连接失败：" + errText)
+						}
+					})
+				}
+				select {
+				case <-ctx.Done():
+					mw.Synchronize(func() { monitorCancel = nil; monitorOut.AppendText("\r\n自动监控已停止。") })
+					return
+				case <-ticker.C:
+				}
+			}
+		}()
+	}
+	stopMonitor := func() {
+		if monitorCancel == nil {
+			return
+		}
+		monitorCancel()
+		monitorOut.AppendText("\r\n正在停止自动监控…")
 	}
 	transfer := func(upload bool) {
 		id, local, remote := transferID.Text(), localPath.Text(), remotePath.Text()
@@ -260,7 +352,14 @@ func main() {
 		if id == "" {
 			id = fmt.Sprintf("srv-%d", time.Now().UnixNano())
 		}
-		s := model.Server{ID: id, Name: strings.TrimSpace(name.Text()), Address: strings.TrimSpace(address.Text()), Username: strings.TrimSpace(username.Text()), Port: p, KeyPath: strings.TrimSpace(keyPath.Text()), Group: strings.TrimSpace(group.Text()), Enabled: true}
+		enabled := true
+		for _, existing := range store.Snapshot().Servers {
+			if existing.ID == id {
+				enabled = existing.Enabled
+				break
+			}
+		}
+		s := model.Server{ID: id, Name: strings.TrimSpace(name.Text()), Address: strings.TrimSpace(address.Text()), Username: strings.TrimSpace(username.Text()), Port: p, KeyPath: strings.TrimSpace(keyPath.Text()), Group: strings.TrimSpace(group.Text()), Enabled: enabled}
 		if s.Name == "" || s.Address == "" || s.Username == "" {
 			walk.MsgBox(mw, "输入错误", "名称、地址和用户名不能为空", walk.MsgBoxIconWarning)
 			return
@@ -455,11 +554,11 @@ func main() {
 				} else if r.Status != "" {
 					fail++
 				}
-				line := fmt.Sprintf("%s [%s] %s", r.ServerName, r.Status, r.Error)
+				line := secure.Redact(fmt.Sprintf("%s [%s] %s", r.ServerName, r.Status, r.Error))
 				mw.Synchronize(func() {
 					log(line)
 					if r.Output != "" {
-						log(strings.TrimSpace(r.Output))
+						log(strings.TrimSpace(secure.Redact(r.Output)))
 					}
 				})
 			}
@@ -483,6 +582,7 @@ func main() {
 		TabWidget{Pages: []TabPage{
 			{Title: "服务器资产", Layout: VBox{Spacing: 8}, Children: []Widget{
 				Label{Text: "服务器清单（本地保存；密码使用 Windows DPAPI 加密）", Font: Font{Bold: true}},
+				Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "关键词"}, LineEdit{AssignTo: &assetKeyword}, Label{Text: "分组（精确匹配）"}, LineEdit{AssignTo: &assetGroup}, PushButton{Text: "筛选 / 刷新", OnClicked: refresh}, PushButton{Text: "清除筛选", OnClicked: func() { assetKeyword.SetText(""); assetGroup.SetText(""); refresh() }}}},
 				TextEdit{AssignTo: &inventory, ReadOnly: true, VScroll: true, Font: Font{Family: "Consolas", PointSize: 10}, MinSize: Size{Height: 220}},
 				GroupBox{Title: "添加 / 编辑服务器", Layout: Grid{Columns: 4, Spacing: 8}, Children: []Widget{
 					Label{Text: "编辑/删除 ID（留空为新增）"}, LineEdit{AssignTo: &editID}, Label{Text: "名称"}, LineEdit{AssignTo: &name},
@@ -502,7 +602,7 @@ func main() {
 				Label{Text: "输入服务器资产 ID、名称或 IP；执行只读巡检。"}, Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "目标服务器"}, LineEdit{AssignTo: &inspectID}, PushButton{Text: "开始巡检", OnClicked: inspectOne}}}, TextEdit{AssignTo: &inspectionOut, ReadOnly: true, VScroll: true, HScroll: true, Font: Font{Family: "Consolas", PointSize: 9}},
 			}},
 			{Title: "实时监控", Layout: VBox{Spacing: 8}, Children: []Widget{
-				Label{Text: "单次采样；CPU、内存、Swap、磁盘、负载、运行时间及网络累计流量。"}, Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "目标服务器"}, LineEdit{AssignTo: &monitorID}, PushButton{Text: "立即采样", OnClicked: monitorOne}}}, TextEdit{AssignTo: &monitorOut, ReadOnly: true, VScroll: true, Font: Font{Family: "Consolas", PointSize: 10}},
+				Label{Text: "支持手动采样和自动轮询；CPU、内存、Swap、磁盘、负载、运行时间及网络累计流量。"}, Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "目标服务器"}, LineEdit{AssignTo: &monitorID}, Label{Text: "间隔秒"}, LineEdit{AssignTo: &monitorInterval, Text: "10"}, PushButton{Text: "立即采样", OnClicked: monitorOne}, PushButton{Text: "开始自动监控", OnClicked: startMonitor}, PushButton{Text: "停止监控", OnClicked: stopMonitor}}}, TextEdit{AssignTo: &monitorOut, ReadOnly: true, VScroll: true, Font: Font{Family: "Consolas", PointSize: 10}},
 			}},
 			{Title: "文件传输", Layout: VBox{Spacing: 8}, Children: []Widget{
 				Label{Text: "SFTP 上传/下载。请填写目标服务器 ID、名称或 IP，以及完整路径。"}, Composite{Layout: Grid{Columns: 2, Spacing: 8}, Children: []Widget{Label{Text: "目标服务器"}, LineEdit{AssignTo: &transferID}, Label{Text: "本地文件路径"}, LineEdit{AssignTo: &localPath}, Label{Text: "远程文件路径"}, LineEdit{AssignTo: &remotePath}}}, Composite{Layout: HBox{Spacing: 8}, Children: []Widget{PushButton{Text: "上传到服务器", OnClicked: func() { transfer(true) }}, PushButton{Text: "从服务器下载", OnClicked: func() { transfer(false) }}}}, TextEdit{AssignTo: &transferOut, ReadOnly: true, VScroll: true},
