@@ -9,13 +9,16 @@ import (
 )
 
 // ExportInspections writes collected read-only inspection results as a UTF-8 CSV.
-// The report may contain infrastructure details, so it is created with owner-only permissions.
+// On Unix-like systems, the report is restricted to the current user. On Windows, file access follows the ACL of the user's profile directory.
 func ExportInspections(path string, results []model.Inspection) error {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
+	if err := f.Chmod(0600); err != nil {
+		return err
+	}
 	w := csv.NewWriter(f)
 	if err := w.Write([]string{"collected_at", "server_id", "server_name", "address", "hostname", "os", "kernel", "cpu_cores", "memory", "disk", "inodes", "load", "updates", "failed_units", "warnings"}); err != nil {
 		return err
