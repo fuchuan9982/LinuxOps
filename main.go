@@ -337,6 +337,31 @@ func main() {
 		refresh()
 		log("已删除资产及其本地凭据：" + id)
 	}
+	toggleServer := func() {
+		id := strings.TrimSpace(editID.Text())
+		if id == "" {
+			walk.MsgBox(mw, "提示", "请先填写服务器资产 ID", walk.MsgBoxIconWarning)
+			return
+		}
+		for _, v := range store.Snapshot().Servers {
+			if v.ID == id {
+				v.Enabled = !v.Enabled
+				store.UpsertServer(v)
+				if e := store.Save(); e != nil {
+					walk.MsgBox(mw, "保存失败", e.Error(), walk.MsgBoxIconError)
+					return
+				}
+				refresh()
+				state := "已停用"
+				if v.Enabled {
+					state = "已启用"
+				}
+				log("服务器 " + id + " " + state)
+				return
+			}
+		}
+		walk.MsgBox(mw, "未找到", "没有这个资产 ID", walk.MsgBoxIconWarning)
+	}
 	importServers := func() {
 		path := strings.TrimSpace(csvPath.Text())
 		if path == "" {
@@ -417,6 +442,7 @@ func main() {
 		if walk.MsgBox(mw, "确认批量执行", fmt.Sprintf("目标 %d 台（仅限明确填写的资产 ID）\r\n\r\n命令：\r\n%s\r\n\r\n请确认命令安全且目标正确。", len(servers), cmd), walk.MsgBoxOKCancel|walk.MsgBoxIconWarning) != walk.DlgCmdOK {
 			return
 		}
+		startedAt := time.Now()
 		log(fmt.Sprintf("开始批量任务，目标 %d 台，并发上限 5", len(servers)))
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
@@ -437,6 +463,11 @@ func main() {
 					}
 				})
 			}
+			task := model.Task{ID: fmt.Sprintf("task-%d", startedAt.UnixNano()), Name: "批量 SSH", Command: cmd, Status: "completed", Total: len(results), Success: ok, Failed: fail, StartedAt: startedAt, FinishedAt: time.Now(), Results: results}
+			store.AddTask(task)
+			if e := store.Save(); e != nil {
+				mw.Synchronize(func() { log("任务结果保存失败：" + e.Error()) })
+			}
 			mw.Synchronize(func() { log(fmt.Sprintf("任务结束：成功 %d，失败/取消 %d", ok, fail)) })
 		}()
 	}
@@ -452,7 +483,7 @@ func main() {
 					Label{Text: "地址/IP"}, LineEdit{AssignTo: &address}, Label{Text: "SSH 端口"}, LineEdit{AssignTo: &port, Text: "22"},
 					Label{Text: "登录用户"}, LineEdit{AssignTo: &username, Text: "ubuntu"}, Label{Text: "私钥路径"}, LineEdit{AssignTo: &keyPath},
 					Label{Text: "分组"}, LineEdit{AssignTo: &group}, Label{Text: "登录密码"}, LineEdit{AssignTo: &secret, PasswordMode: true},
-					Label{Text: "凭据保护"}, Label{Text: "Windows DPAPI（当前用户）"}, PushButton{Text: "载入此 ID", OnClicked: loadServer}, PushButton{Text: "保存新增/编辑", OnClicked: addServer}, PushButton{Text: "删除此 ID", OnClicked: deleteServer},
+					Label{Text: "凭据保护"}, Label{Text: "Windows DPAPI（当前用户）"}, PushButton{Text: "载入此 ID", OnClicked: loadServer}, PushButton{Text: "保存新增/编辑", OnClicked: addServer}, PushButton{Text: "启用/停用", OnClicked: toggleServer}, PushButton{Text: "删除此 ID", OnClicked: deleteServer},
 				}},
 				Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "CSV 路径"}, LineEdit{AssignTo: &csvPath}, PushButton{Text: "导入资产 CSV", OnClicked: importServers}, PushButton{Text: "导出资产 CSV", OnClicked: exportServers}}},
 			}},
