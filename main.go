@@ -325,7 +325,7 @@ func main() {
 		}()
 	}
 
-	err = (MainWindow{AssignTo: &mw, Title: "LinuxOps｜Linux 服务器运维控制台", MinSize: Size{Width: 860, Height: 580}, Size: Size{Width: 980, Height: 700}, Font: Font{Family: "Segoe UI", PointSize: 10}, Layout: VBox{Margins: Margins{Left: 18, Top: 14, Right: 18, Bottom: 14}, Spacing: 10}, Children: []Widget{
+	err = (MainWindow{AssignTo: &mw, Title: "LinuxOps｜Linux 服务器运维控制台", MinSize: Size{Width: 700, Height: 500}, Size: Size{Width: 800, Height: 560}, Font: Font{Family: "Segoe UI", PointSize: 10}, Layout: VBox{Margins: Margins{Left: 18, Top: 14, Right: 18, Bottom: 14}, Spacing: 10}, Children: []Widget{
 		Label{MinSize: Size{Height: 44}, Alignment: AlignHNearVCenter, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "LINUXOPS   |   Linux 服务器批量运维平台  /  Ubuntu 优先适配", Font: Font{PointSize: 18, Bold: true}},
 		Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 10}, Children: []Widget{
 			Composite{MinSize: Size{Width: 150, Height: 66}, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, Layout: VBox{Margins: Margins{Left: 12, Top: 8, Right: 8, Bottom: 8}, Spacing: 3}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(150, 160, 174), Text: "服务器总数"}, Label{AssignTo: &metricTotal, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(240, 243, 247), Text: "0", Font: Font{PointSize: 18, Bold: true}}}},
@@ -410,22 +410,19 @@ func main() {
 	})
 	screenW := int(win.GetSystemMetrics(win.SM_CXSCREEN))
 	screenH := int(win.GetSystemMetrics(win.SM_CYSCREEN))
-	// Keep the first-run window inside conservative desktop bounds. Some CI/Wine
-	// environments report a virtual screen larger than the visible desktop.
-	width, height := 980, 700
-	if screenW > 0 && width > screenW-24 {
-		width = screenW - 24
-	}
-	if screenH > 0 && height > screenH-64 {
-		height = screenH - 64
-	}
-	if width < 760 {
-		width = 760
-	}
-	if height < 540 {
-		height = 540
-	}
-	x, y := 12, 12
+	// Walk sizes are DPI-scaled while GetSystemMetrics reports the desktop
+	// coordinate space. Convert the available physical work area back to the
+	// window's logical units before sizing; otherwise 125%/150% displays can
+	// push the first-run window beyond the right and bottom edges.
+	dpi := int(win.GetDpiForWindow(mw.Handle()))
+	if dpi < 96 { dpi = 96 }
+	scale := func(v int) int { return v * 96 / dpi }
+	width, height := scale(980), scale(700)
+	if screenW > 0 && width > scale(screenW-24) { width = scale(screenW-24) }
+	if screenH > 0 && height > scale(screenH-64) { height = scale(screenH-64) }
+	if width < scale(700) { width = scale(700) }
+	if height < scale(500) { height = scale(500) }
+	x, y := 8, 8
 	_ = mw.SetBoundsPixels(walk.Rectangle{X: x, Y: y, Width: width, Height: height})
 	applyDarkTheme(mw, []*walk.LineEdit{inspectID, monitorID, monitorInterval, transferID, localPath, remotePath, opsID, packageName, serviceName, name, address, port, username, keyPath, group, secret, command, editID, csvPath, batchTargets, assetKeyword, assetGroup}, []*walk.TextEdit{inventory, taskLog, inspectionOut, monitorOut, transferOut, opsOut})
 	refresh()
