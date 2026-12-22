@@ -41,12 +41,22 @@ func RunBatch(ctx context.Context, servers []model.Server, concurrency int, host
 					res.Status, res.Error = "cancelled", err.Error()
 				} else {
 					hostCtx, cancel := context.WithTimeout(ctx, hostTimeout)
-					res.Output, err = run(hostCtx, s)
+					output, runErr := run(hostCtx, s)
+					res.Output = output
+					hostErr := hostCtx.Err()
 					cancel()
-					if err != nil {
-						res.Error = err.Error()
-						if ctx.Err() != nil { res.Status = "cancelled" } else if hostCtx.Err() == context.DeadlineExceeded { res.Status = "timeout" } else { res.Status = "failed" }
-					} else { res.Status = "success" }
+					if runErr != nil {
+						res.Error = runErr.Error()
+						if ctx.Err() != nil {
+							res.Status = "cancelled"
+						} else if errors.Is(hostErr, context.DeadlineExceeded) {
+							res.Status = "timeout"
+						} else {
+							res.Status = "failed"
+						}
+					} else {
+						res.Status = "success"
+					}
 				}
 				res.FinishedAt = time.Now()
 				results[i] = res
@@ -58,7 +68,14 @@ feed:
 		select {
 		case jobs <- i:
 		case <-ctx.Done():
-			for j:=i;j<len(servers);j++ { results[j]=BatchResult{Server:servers[j],Status:"cancelled",Error:ctx.Err().Error(),FinishedAt:time.Now()} }
+			for j := i; j < len(servers); j++ {
+				status, message := "cancelled", ctx.Err().Error()
+				if !servers[j].Enabled {
+					status, message = "skipped", "服务器已停用"
+				}
+				now := time.Now()
+				results[j] = BatchResult{Server:servers[j], Status:status, Error:message, StartedAt:now, FinishedAt:now}
+			}
 			break feed
 		}
 	}
