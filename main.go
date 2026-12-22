@@ -23,6 +23,7 @@ import (
 	"github.com/fuchuan9982/LinuxOps/internal/storage"
 	"github.com/lxn/walk"
 	. "github.com/lxn/walk/declarative"
+	"github.com/lxn/win"
 )
 
 func main() {
@@ -626,8 +627,8 @@ func main() {
 		}()
 	}
 
-	err = (MainWindow{AssignTo: &mw, Title: "LinuxOps｜Linux 服务器运维控制台", MinSize: Size{Width: 720, Height: 520}, Size: Size{Width: 780, Height: 600}, Layout: VBox{Margins: Margins{Left: 18, Top: 14, Right: 18, Bottom: 14}, Spacing: 10}, Children: []Widget{
-		Composite{Layout: HBox{Spacing: 12}, Children: []Widget{Label{Text: "LINUXOPS", Font: Font{PointSize: 22, Bold: true}}, Label{Text: "Linux 服务器批量运维平台  /  Ubuntu 优先适配"}, HSpacer{}, Label{Text: "WINDOWS x64 · GO"}}},
+	err = (MainWindow{AssignTo: &mw, Title: "LinuxOps｜Linux 服务器运维控制台", MinSize: Size{Width: 640, Height: 480}, Size: Size{Width: 780, Height: 600}, Layout: VBox{Margins: Margins{Left: 18, Top: 14, Right: 18, Bottom: 14}, Spacing: 10}, Children: []Widget{
+		Composite{Layout: HBox{Spacing: 12}, Children: []Widget{Label{Text: "LINUXOPS", Font: Font{PointSize: 22, Bold: true}}, Label{Text: "Linux 服务器批量运维平台  /  Ubuntu 优先适配"}, HSpacer{}, Label{Text: "WIN x64"}}},
 		TabWidget{Pages: []TabPage{
 			{Title: "服务器资产", Content: ScrollView{Layout: VBox{Spacing: 8}, Children: []Widget{
 				Label{Text: "服务器清单（本地保存；密码使用 Windows DPAPI 加密）", Font: Font{Bold: true}},
@@ -686,6 +687,26 @@ func main() {
 			monitorCancel()
 		}
 	})
+	screenW := int(win.GetSystemMetrics(win.SM_CXSCREEN))
+	screenH := int(win.GetSystemMetrics(win.SM_CYSCREEN))
+	if screenW > 0 && screenH > 0 {
+		width, height := screenW*90/100, screenH*86/100
+		if width > 1400 {
+			width = 1400
+		}
+		if height > 900 {
+			height = 900
+		}
+		if width < 700 {
+			width = screenW - 24
+		}
+		if height < 520 {
+			height = screenH - 64
+		}
+		if width > 0 && height > 0 {
+			_ = mw.SetSizePixels(walk.Size{Width: width, Height: height})
+		}
+	}
 	refresh()
 	log("LinuxOps 工作台已启动。首次连接前，请先通过可信渠道核验服务器指纹并写入 known_hosts。")
 	mw.Run()
