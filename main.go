@@ -56,6 +56,7 @@ func main() {
 	var name, address, port, username, keyPath, group, secret, command *walk.LineEdit
 	var editID, csvPath, batchTargets, assetKeyword, assetGroup *walk.LineEdit
 	var status *walk.Label
+	var metricTotal, metricEnabled, metricDisabled, metricSecurity *walk.Label
 	var latestInspection *model.Inspection
 	var monitorCancel context.CancelFunc
 	var overviewCancel context.CancelFunc
@@ -107,8 +108,28 @@ func main() {
 			fmt.Fprintf(&b, "%03d  %-18s  ID:%-24s  %s:%d  用户:%s  分组:%s  %s\r\n", i+1, s.Name, s.ID, s.Address, s.Port, s.Username, s.Group, state)
 		}
 		inventory.SetText(b.String())
+		enabled, disabled := 0, 0
+		for _, server := range st.Servers {
+			if server.Enabled {
+				enabled++
+			} else {
+				disabled++
+			}
+		}
+		if metricTotal != nil {
+			metricTotal.SetText(fmt.Sprintf("%d", len(st.Servers)))
+		}
+		if metricEnabled != nil {
+			metricEnabled.SetText(fmt.Sprintf("%d", enabled))
+		}
+		if metricDisabled != nil {
+			metricDisabled.SetText(fmt.Sprintf("%d", disabled))
+		}
+		if metricSecurity != nil {
+			metricSecurity.SetText("DPAPI / SSH 指纹校验")
+		}
 		if status != nil {
-			status.SetText(fmt.Sprintf("资产 %d 台  |  配置目录：%s", len(st.Servers), root))
+			status.SetText(fmt.Sprintf("资产 %d 台  |  启用 %d  |  停用 %d  |  配置目录：%s", len(st.Servers), enabled, disabled, root))
 		}
 	}
 	log := func(s string) {
@@ -970,7 +991,13 @@ func main() {
 	}
 
 	err = (MainWindow{AssignTo: &mw, Title: "LinuxOps｜Linux 服务器运维控制台", MinSize: Size{Width: 860, Height: 580}, Size: Size{Width: 960, Height: 680}, Font: Font{Family: "Segoe UI", PointSize: 10}, Layout: VBox{Margins: Margins{Left: 18, Top: 14, Right: 18, Bottom: 14}, Spacing: 10}, Children: []Widget{
-		Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 12}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "LINUXOPS", Font: Font{PointSize: 22, Bold: true}}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "Linux 服务器批量运维平台  /  Ubuntu 优先适配"}}},
+		Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 12}, Children: []Widget{Label{Alignment: AlignHNearVCenter, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "LINUXOPS", Font: Font{PointSize: 22, Bold: true}}, Label{Alignment: AlignHNearVCenter, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(150, 160, 174), Text: "Linux 服务器批量运维平台  /  Ubuntu 优先适配", Font: Font{PointSize: 10}}}},
+		Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 10}, Children: []Widget{
+			Composite{MinSize: Size{Width: 150, Height: 66}, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, Layout: VBox{Margins: Margins{Left: 12, Top: 8, Right: 8, Bottom: 8}, Spacing: 3}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(150, 160, 174), Text: "服务器总数"}, Label{AssignTo: &metricTotal, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(240, 243, 247), Text: "0", Font: Font{PointSize: 18, Bold: true}}}},
+			Composite{MinSize: Size{Width: 150, Height: 66}, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, Layout: VBox{Margins: Margins{Left: 12, Top: 8, Right: 8, Bottom: 8}, Spacing: 3}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(150, 160, 174), Text: "已启用"}, Label{AssignTo: &metricEnabled, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(80, 190, 140), Text: "0", Font: Font{PointSize: 18, Bold: true}}}},
+			Composite{MinSize: Size{Width: 150, Height: 66}, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, Layout: VBox{Margins: Margins{Left: 12, Top: 8, Right: 8, Bottom: 8}, Spacing: 3}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(150, 160, 174), Text: "已停用"}, Label{AssignTo: &metricDisabled, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(235, 170, 90), Text: "0", Font: Font{PointSize: 18, Bold: true}}}},
+			Composite{MinSize: Size{Width: 240, Height: 66}, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, Layout: VBox{Margins: Margins{Left: 12, Top: 8, Right: 8, Bottom: 8}, Spacing: 3}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(150, 160, 174), Text: "安全保护"}, Label{AssignTo: &metricSecurity, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(100, 180, 230), Text: "DPAPI / SSH 指纹校验", Font: Font{PointSize: 10, Bold: true}}}},
+		}},
 		TabWidget{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, ContentMargins: Margins{Left: 14, Top: 14, Right: 14, Bottom: 14}, Pages: []TabPage{
 			{Title: "服务器资产", Content: ScrollView{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{
 				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "服务器清单（本地保存；密码使用 Windows DPAPI 加密）", Font: Font{Bold: true}},
