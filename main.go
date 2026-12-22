@@ -1036,7 +1036,7 @@ Composite{AssignTo: &pageViews[0], Visible: true, Background: SolidColorBrush{Co
 					Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "CSV 路径"}, LineEdit{AssignTo: &csvPath}}},
 					Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{PushButton{Text: "导入资产 CSV", OnClicked: importServers}, PushButton{Text: "导出资产 CSV", OnClicked: exportServers}}},
 				}},
-			}}},
+			}},
 			Composite{Background: SolidColorBrush{Color: walk.RGB(29, 34, 42)}, Layout: HBox{Margins: Margins{Left: 8, Top: 7, Right: 8, Bottom: 7}, Spacing: 7}, Children: []Widget{
 				PushButton{Text: "载入此 ID", OnClicked: loadServer}, PushButton{Text: "保存新增 / 编辑", OnClicked: addServer}, PushButton{Text: "启用 / 停用", OnClicked: toggleServer}, PushButton{Text: "删除此 ID", OnClicked: deleteServer}, PushButton{Text: "测试 SSH 连接", OnClicked: testConnection},
 			}},
