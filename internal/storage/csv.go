@@ -3,34 +3,52 @@ package storage
 import (
 	"encoding/csv"
 	"fmt"
-	"github.com/fuchuan9982/LinuxOps/internal/model"
 	"io"
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/fuchuan9982/LinuxOps/internal/model"
 )
 
+var forbiddenCSVColumns = map[string]bool{
+	"password": true, "passwd": true, "secret": true, "private_key": true,
+	"privatekey": true, "token": true, "credential": true, "passphrase": true,
+}
+
 func ImportCSV(path string) ([]model.Server, error) {
-	f, e := os.Open(path)
-	if e != nil {
-		return nil, e
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
 	}
 	defer f.Close()
 	r := csv.NewReader(f)
 	r.TrimLeadingSpace = true
-	header, e := r.Read()
-	if e != nil {
-		return nil, e
+	r.FieldsPerRecord = -1
+	header, err := r.Read()
+	if err != nil {
+		return nil, err
 	}
 	idx := map[string]int{}
 	for i, h := range header {
-		idx[strings.ToLower(strings.TrimSpace(h))] = i
+		k := strings.ToLower(strings.TrimSpace(h))
+		if forbiddenCSVColumns[k] {
+			return nil, fmt.Errorf("CSV 不允许包含敏感列：%s", k)
+		}
+		if k == "" {
+			return nil, fmt.Errorf("CSV 表头第 %d 列为空", i+1)
+		}
+		if _, exists := idx[k]; exists {
+			return nil, fmt.Errorf("CSV 存在重复列：%s", k)
+		}
+		idx[k] = i
 	}
 	for _, k := range []string{"id", "name", "address", "username"} {
 		if _, ok := idx[k]; !ok {
 			return nil, fmt.Errorf("CSV 缺少必需列 %s", k)
 		}
 	}
+	seen := map[string]bool{}
 	var out []model.Server
 	line := 1
 	for {
@@ -42,43 +60,57 @@ func ImportCSV(path string) ([]model.Server, error) {
 		if e != nil {
 			return nil, fmt.Errorf("第 %d 行：%w", line, e)
 		}
+		if len(row) != len(header) {
+			return nil, fmt.Errorf("第 %d 行列数不匹配", line)
+		}
 		get := func(k string) string {
 			i, ok := idx[k]
-			if !ok || i >= len(row) {
+			if !ok {
 				return ""
 			}
 			return strings.TrimSpace(row[i])
 		}
-		port := 22
+		s := model.Server{ID: get("id"), Name: get("name"), Address: get("address"), Username: get("username"), Group: get("group"), KeyPath: get("key_path"), Port: 22, Enabled: true}
+		if s.ID == "" || s.Name == "" || s.Address == "" || s.Username == "" {
+			return nil, fmt.Errorf("第 %d 行 ID、名称、地址和用户名不能为空", line)
+		}
+		if seen[s.ID] {
+			return nil, fmt.Errorf("第 %d 行服务器 ID 重复：%s", line, s.ID)
+		}
+		seen[s.ID] = true
 		if v := get("port"); v != "" {
-			port, e = strconv.Atoi(v)
-			if e != nil || port < 1 || port > 65535 {
+			s.Port, e = strconv.Atoi(v)
+			if e != nil || s.Port < 1 || s.Port > 65535 {
 				return nil, fmt.Errorf("第 %d 行端口无效", line)
 			}
 		}
-		s := model.Server{ID: get("id"), Name: get("name"), Address: get("address"), Username: get("username"), Group: get("group"), KeyPath: get("key_path"), Port: port, Enabled: true}
-		if s.ID == "" || s.Address == "" || s.Username == "" {
-			return nil, fmt.Errorf("第 %d 行 ID、地址、用户名不能为空", line)
+		if v := get("enabled"); v != "" {
+			s.Enabled, e = strconv.ParseBool(v)
+			if e != nil {
+				return nil, fmt.Errorf("第 %d 行 enabled 必须是 true 或 false", line)
+			}
 		}
 		out = append(out, s)
 	}
 	return out, nil
 }
+
 func ExportCSV(path string, servers []model.Server) error {
-	f, e := os.Create(path)
-	if e != nil {
-		return e
+	f, err := os.Create(path)
+	if err != nil {
+		return err
 	}
 	defer f.Close()
 	w := csv.NewWriter(f)
-	if e = w.Write([]string{"id", "name", "address", "port", "username", "group", "key_path", "enabled"}); e != nil {
-		return e
+	if err = w.Write([]string{"id", "name", "address", "port", "username", "group", "key_path", "enabled"}); err != nil {
+		return err
 	}
 	for _, s := range servers {
-		if e = w.Write([]string{s.ID, s.Name, s.Address, strconv.Itoa(s.Port), s.Username, s.Group, s.KeyPath, strconv.FormatBool(s.Enabled)}); e != nil {
-			return e
+		if err = w.Write([]string{s.ID, s.Name, s.Address, strconv.Itoa(s.Port), s.Username, s.Group, s.KeyPath, strconv.FormatBool(s.Enabled)}); err != nil {
+			return err
 		}
 	}
 	w.Flush()
 	return w.Error()
 }
+[exit status 0]
