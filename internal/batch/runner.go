@@ -52,7 +52,7 @@ func (r Runner) Execute(ctx context.Context, servers []model.Server, command str
 					res.Status = "failed"
 					res.Error = e.Error()
 				} else {
-					res.Output, res.ExitCode, e = c.Run(command)
+					res.Output, res.ExitCode, e = c.RunContext(ctx, command)
 					_ = c.Close()
 					if e != nil {
 						res.Status = "failed"
