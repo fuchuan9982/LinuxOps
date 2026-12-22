@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/fuchuan9982/LinuxOps/internal/batch"
@@ -54,6 +55,17 @@ func main() {
 	var status *walk.Label
 	var monitorCancel context.CancelFunc
 	var batchCancel context.CancelFunc
+	var shuttingDown atomic.Bool
+	syncUI := func(fn func()) {
+		if mw == nil || shuttingDown.Load() {
+			return
+		}
+		mw.Synchronize(func() {
+			if !shuttingDown.Load() {
+				fn()
+			}
+		})
+	}
 	refresh := func() {
 		if inventory == nil {
 			return
@@ -124,7 +136,7 @@ func main() {
 		go func() {
 			c, e := connect(id)
 			if e != nil {
-				mw.Synchronize(func() { inspectionOut.SetText("连接失败：" + e.Error()) })
+				syncUI(func() { inspectionOut.SetText("连接失败：" + e.Error()) })
 				return
 			}
 			defer c.Close()
@@ -136,7 +148,7 @@ func main() {
 				}
 			}
 			result, e := inspection.Run(c, target)
-			mw.Synchronize(func() {
+			syncUI(func() {
 				if e != nil {
 					inspectionOut.SetText("巡检失败：" + e.Error())
 					return
@@ -150,12 +162,12 @@ func main() {
 		go func() {
 			c, e := connect(id)
 			if e != nil {
-				mw.Synchronize(func() { monitorOut.SetText("连接失败：" + e.Error()) })
+				syncUI(func() { monitorOut.SetText("连接失败：" + e.Error()) })
 				return
 			}
 			defer c.Close()
 			m, e := monitor.Sample(c)
-			mw.Synchronize(func() {
+			syncUI(func() {
 				if e != nil {
 					monitorOut.SetText("采样失败：" + e.Error())
 					return
@@ -196,7 +208,7 @@ func main() {
 					if e == nil {
 						msg := fmt.Sprintf("采样时间：%s\r\nCPU：%.1f%%\r\n内存：%.1f%%\r\nSwap：%.1f%%\r\n根分区：%.1f%%\r\nLoad 1m：%.2f\r\n运行时间：%s 秒\r\n网络累计接收：%d bytes\r\n网络累计发送：%d bytes\r\n\r\n自动采样间隔：%d 秒", m.At.Format("2006-01-02 15:04:05"), m.CPUPercent, m.MemoryPercent, m.SwapPercent, m.DiskPercent, m.Load1, m.Uptime, m.RXBytes, m.TXBytes, seconds)
 						if ctx.Err() == nil {
-							mw.Synchronize(func() {
+							syncUI(func() {
 								if ctx.Err() == nil {
 									monitorOut.SetText(msg)
 								}
@@ -204,7 +216,7 @@ func main() {
 						}
 					} else if ctx.Err() == nil {
 						errText := e.Error()
-						mw.Synchronize(func() {
+						syncUI(func() {
 							if ctx.Err() == nil {
 								monitorOut.SetText("采样失败：" + errText)
 							}
@@ -212,7 +224,7 @@ func main() {
 					}
 				} else if ctx.Err() == nil {
 					errText := e.Error()
-					mw.Synchronize(func() {
+					syncUI(func() {
 						if ctx.Err() == nil {
 							monitorOut.SetText("连接失败：" + errText)
 						}
@@ -220,7 +232,7 @@ func main() {
 				}
 				select {
 				case <-ctx.Done():
-					mw.Synchronize(func() { monitorCancel = nil; monitorOut.AppendText("\r\n自动监控已停止。") })
+					syncUI(func() { monitorCancel = nil; monitorOut.AppendText("\r\n自动监控已停止。") })
 					return
 				case <-ticker.C:
 				}
@@ -243,7 +255,7 @@ func main() {
 		go func() {
 			c, e := connect(id)
 			if e != nil {
-				mw.Synchronize(func() { transferOut.SetText("连接失败：" + e.Error()) })
+				syncUI(func() { transferOut.SetText("连接失败：" + e.Error()) })
 				return
 			}
 			defer c.Close()
@@ -255,7 +267,7 @@ func main() {
 				action = "下载"
 				e = sftptransfer.Download(c.Client, remote, local, nil)
 			}
-			mw.Synchronize(func() {
+			syncUI(func() {
 				if e != nil {
 					transferOut.SetText(action + "失败：" + e.Error())
 				} else {
@@ -272,12 +284,12 @@ func main() {
 		go func() {
 			c, e := connect(id)
 			if e != nil {
-				mw.Synchronize(func() { opsOut.SetText(e.Error()) })
+				syncUI(func() { opsOut.SetText(e.Error()) })
 				return
 			}
 			defer c.Close()
 			o, e := ops.Install(c, pkg)
-			mw.Synchronize(func() {
+			syncUI(func() {
 				if e != nil {
 					opsOut.SetText("安装失败：" + e.Error() + "\r\n" + o)
 				} else {
@@ -294,12 +306,12 @@ func main() {
 		go func() {
 			c, e := connect(id)
 			if e != nil {
-				mw.Synchronize(func() { opsOut.SetText(e.Error()) })
+				syncUI(func() { opsOut.SetText(e.Error()) })
 				return
 			}
 			defer c.Close()
 			o, e := ops.Service(c, name, action)
-			mw.Synchronize(func() {
+			syncUI(func() {
 				if e != nil {
 					opsOut.SetText("操作失败：" + e.Error() + "\r\n" + o)
 				} else {
@@ -319,12 +331,12 @@ func main() {
 		go func() {
 			c, e := connect(id)
 			if e != nil {
-				mw.Synchronize(func() { opsOut.SetText(e.Error()) })
+				syncUI(func() { opsOut.SetText(e.Error()) })
 				return
 			}
 			defer c.Close()
 			e = ops.Reboot(c, true)
-			mw.Synchronize(func() {
+			syncUI(func() {
 				if e != nil {
 					opsOut.SetText("重启命令返回：" + e.Error())
 				} else {
@@ -568,7 +580,7 @@ func main() {
 					fail++
 				}
 				line := secure.Redact(fmt.Sprintf("%s [%s] %s", r.ServerName, r.Status, r.Error))
-				mw.Synchronize(func() {
+				syncUI(func() {
 					log(line)
 					if r.Output != "" {
 						log(strings.TrimSpace(secure.Redact(r.Output)))
@@ -590,9 +602,9 @@ func main() {
 			task := model.Task{ID: fmt.Sprintf("task-%d", startedAt.UnixNano()), Name: "批量 SSH", Command: secure.Redact(cmd), Status: taskStatus, Total: len(results), Success: ok, Failed: fail, StartedAt: startedAt, FinishedAt: time.Now(), Results: storedResults}
 			store.AddTask(task)
 			if e := store.Save(); e != nil {
-				mw.Synchronize(func() { log("任务结果保存失败：" + e.Error()) })
+				syncUI(func() { log("任务结果保存失败：" + e.Error()) })
 			}
-			mw.Synchronize(func() {
+			syncUI(func() {
 				batchCancel = nil
 				log(fmt.Sprintf("任务结束：成功 %d，失败/取消 %d，状态 %s", ok, fail, taskStatus))
 			})
