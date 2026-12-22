@@ -193,7 +193,9 @@ func main() {
 				return
 			}
 			defer c.Close()
-			m, e := monitor.Sample(c)
+			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+			m, e := monitor.SampleContext(ctx, c)
+			cancel()
 			syncUI(func() {
 				if e != nil {
 					monitorOut.SetText("采样失败：" + e.Error())
@@ -230,7 +232,9 @@ func main() {
 				c, e := connect(id)
 				if e == nil {
 					var m model.Metric
-					m, e = monitor.Sample(c)
+					sampleCtx, sampleCancel := context.WithTimeout(ctx, 12*time.Second)
+					m, e = monitor.SampleContext(sampleCtx, c)
+					sampleCancel()
 					_ = c.Close()
 					if e == nil {
 						msg := fmt.Sprintf("采样时间：%s\r\nCPU：%.1f%%\r\n内存：%.1f%%\r\nSwap：%.1f%%\r\n根分区：%.1f%%\r\nLoad 1m：%.2f\r\n运行时间：%s 秒\r\n网络累计接收：%d bytes\r\n网络累计发送：%d bytes\r\n\r\n自动采样间隔：%d 秒", m.At.Format("2006-01-02 15:04:05"), m.CPUPercent, m.MemoryPercent, m.SwapPercent, m.DiskPercent, m.Load1, m.Uptime, m.RXBytes, m.TXBytes, seconds)
