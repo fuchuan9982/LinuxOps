@@ -15,3 +15,25 @@ func TestParseOutput(t *testing.T) {
 		t.Fatalf("unexpected counters/timestamp: %#v", got)
 	}
 }
+func TestRetryDelay(t *testing.T) {
+	base := 10 * time.Second
+	cases := []struct {
+		failures int
+		want time.Duration
+	}{
+		{0, 10 * time.Second},
+		{1, 20 * time.Second},
+		{2, 40 * time.Second},
+		{3, 80 * time.Second},
+		{6, 5 * time.Minute},
+		{20, 5 * time.Minute},
+	}
+	for _, tc := range cases {
+		if got := RetryDelay(base, tc.failures); got != tc.want {
+			t.Errorf("RetryDelay(%s, %d) = %s, want %s", base, tc.failures, got, tc.want)
+		}
+	}
+	if got := RetryDelay(time.Second, 0); got != 5*time.Second {
+		t.Errorf("minimum retry delay = %s, want 5s", got)
+	}
+}
