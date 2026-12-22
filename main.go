@@ -57,6 +57,7 @@ func main() {
 	var latestInspection *model.Inspection
 	var monitorCancel context.CancelFunc
 	var overviewCancel context.CancelFunc
+	var inspectionCancel context.CancelFunc
 	monitorHistory := monitor.NewHistory(60)
 	var batchCancel context.CancelFunc
 	var shuttingDown atomic.Bool
@@ -157,6 +158,77 @@ func main() {
 					return
 				}
 				walk.MsgBox(mw, "SSH 连接成功", fmt.Sprintf("目标：%s\\r\\n退出码：%d\\r\\n\\r\\n%s", id, code, secure.Redact(strings.TrimSpace(out))), walk.MsgBoxIconInformation)
+			})
+		}()
+	}
+	inspectBatch := func() {
+		if inspectionCancel != nil {
+			walk.MsgBox(mw, "任务正在运行", "当前已有批量巡检任务，请先停止。", walk.MsgBoxIconInformation)
+			return
+		}
+		raw := strings.TrimSpace(inspectID.Text())
+		if raw == "" {
+			walk.MsgBox(mw, "缺少目标", "请填写服务器资产 ID、名称或 IP；多个目标用英文逗号分隔。", walk.MsgBoxIconWarning)
+			return
+		}
+		all := store.Snapshot().Servers
+		servers := make([]model.Server, 0)
+		seen := map[string]bool{}
+		for _, token := range strings.Split(raw, ",") {
+			token = strings.TrimSpace(token)
+			if token == "" || seen[token] {
+				continue
+			}
+			seen[token] = true
+			found := false
+			for _, server := range all {
+				if server.ID == token || server.Name == token || server.Address == token {
+					servers = append(servers, server)
+					found = true
+					break
+				}
+			}
+			if !found {
+				walk.MsgBox(mw, "目标不存在", "找不到服务器资产："+token, walk.MsgBoxIconWarning)
+				return
+			}
+		}
+		if len(servers) == 0 {
+			return
+		}
+		if walk.MsgBox(mw, "确认批量巡检", fmt.Sprintf("将对明确指定的 %d 台服务器执行只读巡检，并发 5。", len(servers)), walk.MsgBoxOKCancel|walk.MsgBoxIconInformation) != walk.DlgCmdOK {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		inspectionCancel = cancel
+		inspectionOut.SetText(fmt.Sprintf("批量巡检启动：%d 台目标，并发 5\r\n", len(servers)))
+		go func() {
+			results := inspection.Collect(ctx, servers, 5, func(parent context.Context, server model.Server) (model.Inspection, error) {
+				hostCtx, hostCancel := context.WithTimeout(parent, 30*time.Second)
+				defer hostCancel()
+				client, err := connect(server.ID)
+				if err != nil {
+					return model.Inspection{}, err
+				}
+				defer client.Close()
+				return inspection.RunContext(hostCtx, client, server)
+			})
+			var b strings.Builder
+			success, failed := 0, 0
+			for _, result := range results {
+				if result.Err != nil {
+					failed++
+					fmt.Fprintf(&b, "\r\n[失败] %s (%s)：%s\r\n", result.Server.Name, result.Server.Address, secure.Redact(result.Err.Error()))
+					continue
+				}
+				success++
+				r := result.Report
+				fmt.Fprintf(&b, "\r\n[完成] %s (%s)\r\n主机名：%s | 系统：%s | 内核：%s | CPU：%s\r\n内存：\r\n%s磁盘：\r\n%sInode：\r\n%s负载：%s | 待更新：%s\r\n失败服务：\r\n%s告警：%v\r\n", r.ServerName, r.Address, r.Hostname, r.OS, r.Kernel, r.CPU, r.Memory, r.Disk, r.Inodes, r.Load, r.Updates, r.FailedUnits, r.Warnings)
+			}
+			fmt.Fprintf(&b, "\r\n批量巡检结束：成功 %d，失败/取消 %d，总计 %d。", success, failed, len(results))
+			syncUI(func() {
+				inspectionCancel = nil
+				inspectionOut.SetText(b.String())
 			})
 		}()
 	}
@@ -821,7 +893,7 @@ func main() {
 				Label{Text: "任务输出 / 逐台结果", Font: Font{Bold: true}}, TextEdit{AssignTo: &taskLog, ReadOnly: true, VScroll: true, HScroll: true, Font: Font{Family: "Consolas", PointSize: 9}},
 			}},
 			{Title: "巡检报告", Layout: VBox{Spacing: 8}, Children: []Widget{
-				Label{Text: "输入服务器资产 ID、名称或 IP；执行只读巡检。"}, Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "目标服务器"}, LineEdit{AssignTo: &inspectID}, PushButton{Text: "开始巡检", OnClicked: inspectOne}, PushButton{Text: "导出 CSV 报告", OnClicked: exportInspection}}}, TextEdit{AssignTo: &inspectionOut, ReadOnly: true, VScroll: true, HScroll: true, Font: Font{Family: "Consolas", PointSize: 9}},
+				Label{Text: "输入服务器资产 ID、名称或 IP；执行只读巡检。"}, Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "目标服务器"}, LineEdit{AssignTo: &inspectID}, PushButton{Text: "开始巡检", OnClicked: inspectOne}, PushButton{Text: "批量巡检", OnClicked: inspectBatch}, PushButton{Text: "停止巡检", OnClicked: func() { if inspectionCancel != nil { inspectionCancel() } }}, PushButton{Text: "导出 CSV 报告", OnClicked: exportInspection}}}, TextEdit{AssignTo: &inspectionOut, ReadOnly: true, VScroll: true, HScroll: true, Font: Font{Family: "Consolas", PointSize: 9}},
 			}},
 			{Title: "实时监控", Layout: VBox{Spacing: 8}, Children: []Widget{
 				Label{Text: "支持手动采样和自动轮询；CPU、内存、Swap、磁盘、负载、运行时间及网络累计流量。"}, Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "目标服务器（多个用逗号分隔）"}, LineEdit{AssignTo: &monitorID}, Label{Text: "间隔秒"}, LineEdit{AssignTo: &monitorInterval, Text: "10"}, PushButton{Text: "单机采样", OnClicked: monitorOne}, PushButton{Text: "批量概览采样", OnClicked: monitorOverview}, PushButton{Text: "停止批量采样", OnClicked: stopOverview}, PushButton{Text: "开始单机自动监控", OnClicked: startMonitor}, PushButton{Text: "停止单机监控", OnClicked: stopMonitor}}}, TextEdit{AssignTo: &monitorOut, ReadOnly: true, VScroll: true, Font: Font{Family: "Consolas", PointSize: 10}},
@@ -835,8 +907,8 @@ func main() {
 			{Title: "功能状态", Layout: VBox{Spacing: 10}, Children: []Widget{
 				Label{Text: "已接入：服务器资产本地保存、批量 SSH 执行、DPAPI 凭据加密、严格 known_hosts 主机指纹校验。", Font: Font{Bold: true}},
 				Label{Text: "后端模块已具备：巡检采集、CPU/内存/磁盘/网络指标、SFTP 传输、软件包与 systemd 操作、任务 CSV 导出。"},
-				Label{Text: "已接入界面：巡检报告、单机/多机监控采样、自动轮询与失败退避、最近采样历史、SFTP 文件传输、软件安装、systemd 服务操作、双重确认重启、任务 CSV 报告导出。多机监控支持最多 500 台目标、并发上限 5、取消任务；历史记录仅保存在当前会话内。"},
-				Label{Text: "安全：未知 SSH 主机指纹不会自动信任；批量命令执行前需确认；不把密码写入资产 JSON。关闭窗口时会请求取消批量 SSH、单机监控和多机监控任务。"},
+				Label{Text: "已接入界面：单机/批量巡检（并发 5、可取消）、巡检报告、单机/多机监控采样、自动轮询与失败退避、最近采样历史、SFTP 文件传输、软件安装、systemd 服务操作、双重确认重启、任务 CSV 报告导出。多机监控支持最多 500 台目标、并发上限 5、取消任务；历史记录仅保存在当前会话内。"},
+				Label{Text: "安全：未知 SSH 主机指纹不会自动信任；批量命令执行前需确认；不把密码写入资产 JSON。关闭窗口时会请求取消批量 SSH、批量巡检、单机监控和多机监控任务。"},
 			}},
 		}},
 		Label{AssignTo: &status, Text: "正在加载资产..."},
@@ -854,6 +926,9 @@ func main() {
 		}
 		if overviewCancel != nil {
 			overviewCancel()
+		}
+		if inspectionCancel != nil {
+			inspectionCancel()
 		}
 	})
 	screenW := int(win.GetSystemMetrics(win.SM_CXSCREEN))
