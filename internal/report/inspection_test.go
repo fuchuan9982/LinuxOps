@@ -4,6 +4,7 @@ import (
 	"encoding/csv"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -27,5 +28,7 @@ func TestExportInspections(t *testing.T) {
 		t.Fatalf("unexpected exported row: %#v", rows[1])
 	}
 	info, err := os.Stat(path); if err != nil { t.Fatal(err) }
-	if info.Mode().Perm()&0077 != 0 { t.Fatalf("report permissions too broad: %o", info.Mode().Perm()) }
+	if runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0 {
+		t.Fatalf("report permissions too broad: %o", info.Mode().Perm())
+	}
 }
