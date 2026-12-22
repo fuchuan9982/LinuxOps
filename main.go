@@ -999,7 +999,7 @@ func main() {
 			Composite{MinSize: Size{Width: 240, Height: 66}, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, Layout: VBox{Margins: Margins{Left: 12, Top: 8, Right: 8, Bottom: 8}, Spacing: 3}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(150, 160, 174), Text: "安全保护"}, Label{AssignTo: &metricSecurity, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(100, 180, 230), Text: "DPAPI / SSH 指纹校验", Font: Font{PointSize: 10, Bold: true}}}},
 		}},
 		TabWidget{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, ContentMargins: Margins{Left: 14, Top: 14, Right: 14, Bottom: 14}, Pages: []TabPage{
-			{Title: "服务器资产", Content: ScrollView{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{
+			{Title: "服务器资产", Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Content: ScrollView{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{
 				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "服务器清单（本地保存；密码使用 Windows DPAPI 加密）", Font: Font{Bold: true}},
 				Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 4}, Children: []Widget{
 					Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "关键词"}, LineEdit{AssignTo: &assetKeyword}}},
@@ -1093,7 +1093,7 @@ func main() {
 			_ = mw.SetSizePixels(walk.Size{Width: width, Height: height})
 		}
 	}
-	applyDarkTheme(mw, []*walk.LineEdit{inspectID, monitorID, monitorInterval, transferID, localPath, remotePath, opsID, packageName, serviceName, name, address, port, username, keyPath, group, secret, command, editID, csvPath, batchTargets, assetKeyword, assetGroup}, []*walk.TextEdit{inventory, taskLog, inspectionOut, monitorOut, transferOut, opsOut})
+	// Start maximized so wide operational controls never render beyond small screens.\n\tshowWindow := syscall.NewLazyDLL("user32.dll").NewProc("ShowWindow")\n\tshowWindow.Call(uintptr(mw.Handle()), 3) // SW_MAXIMIZE\n	applyDarkTheme(mw, []*walk.LineEdit{inspectID, monitorID, monitorInterval, transferID, localPath, remotePath, opsID, packageName, serviceName, name, address, port, username, keyPath, group, secret, command, editID, csvPath, batchTargets, assetKeyword, assetGroup}, []*walk.TextEdit{inventory, taskLog, inspectionOut, monitorOut, transferOut, opsOut})
 	refresh()
 	log("LinuxOps 工作台已启动。首次连接前，请先通过可信渠道核验服务器指纹并写入 known_hosts。")
 	mw.Run()
