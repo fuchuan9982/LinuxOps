@@ -226,9 +226,16 @@ func main() {
 		monitorCancel = cancel
 		monitorOut.SetText(fmt.Sprintf("自动监控已启动：每 %d 秒采样一次。", seconds))
 		go func() {
-			ticker := time.NewTicker(time.Duration(seconds) * time.Second)
-			defer ticker.Stop()
+			timer := time.NewTimer(0)
+			defer timer.Stop()
+			failures := 0
 			for {
+				select {
+				case <-ctx.Done():
+					syncUI(func() { monitorCancel = nil; monitorOut.AppendText("\\r\\n自动监控已停止。") })
+					return
+				case <-timer.C:
+				}
 				c, e := connect(id)
 				if e == nil {
 					var m model.Metric
@@ -237,7 +244,8 @@ func main() {
 					sampleCancel()
 					_ = c.Close()
 					if e == nil {
-						msg := fmt.Sprintf("采样时间：%s\r\nCPU：%.1f%%\r\n内存：%.1f%%\r\nSwap：%.1f%%\r\n根分区：%.1f%%\r\nLoad 1m：%.2f\r\n运行时间：%s 秒\r\n网络累计接收：%d bytes\r\n网络累计发送：%d bytes\r\n\r\n自动采样间隔：%d 秒", m.At.Format("2006-01-02 15:04:05"), m.CPUPercent, m.MemoryPercent, m.SwapPercent, m.DiskPercent, m.Load1, m.Uptime, m.RXBytes, m.TXBytes, seconds)
+						failures = 0
+						msg := fmt.Sprintf("采样时间：%s\\r\\nCPU：%.1f%%\\r\\n内存：%.1f%%\\r\\nSwap：%.1f%%\\r\\n根分区：%.1f%%\\r\\nLoad 1m：%.2f\\r\\n运行时间：%s 秒\\r\\n网络累计接收：%d bytes\\r\\n网络累计发送：%d bytes\\r\\n\\r\\n正常轮询间隔：%d 秒", m.At.Format("2006-01-02 15:04:05"), m.CPUPercent, m.MemoryPercent, m.SwapPercent, m.DiskPercent, m.Load1, m.Uptime, m.RXBytes, m.TXBytes, seconds)
 						if ctx.Err() == nil {
 							syncUI(func() {
 								if ctx.Err() == nil {
@@ -246,30 +254,35 @@ func main() {
 							})
 						}
 					} else if ctx.Err() == nil {
+						failures++
 						errText := e.Error()
+						delay := monitor.RetryDelay(time.Duration(seconds)*time.Second, failures)
 						syncUI(func() {
 							if ctx.Err() == nil {
-								monitorOut.SetText("采样失败：" + errText)
+								monitorOut.SetText(fmt.Sprintf("采样失败：%s\\r\\n连续失败：%d 次\\r\\n下次重试：%s", errText, failures, delay))
 							}
 						})
 					}
 				} else if ctx.Err() == nil {
+					failures++
 					errText := e.Error()
+					delay := monitor.RetryDelay(time.Duration(seconds)*time.Second, failures)
 					syncUI(func() {
 						if ctx.Err() == nil {
-							monitorOut.SetText("连接失败：" + errText)
+							monitorOut.SetText(fmt.Sprintf("连接失败：%s\\r\\n连续失败：%d 次\\r\\n下次重试：%s", errText, failures, delay))
 						}
 					})
 				}
-				select {
-				case <-ctx.Done():
-					syncUI(func() { monitorCancel = nil; monitorOut.AppendText("\r\n自动监控已停止。") })
-					return
-				case <-ticker.C:
+				if ctx.Err() != nil {
+					continue
 				}
+			delay := time.Duration(seconds) * time.Second
+			if failures > 0 {
+				delay = monitor.RetryDelay(delay, failures)
 			}
-		}()
-	}
+			timer.Reset(delay)
+			}
+		}()	}
 	stopMonitor := func() {
 		if monitorCancel == nil {
 			return
