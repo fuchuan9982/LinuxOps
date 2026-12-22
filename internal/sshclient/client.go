@@ -1,6 +1,8 @@
 package sshclient
 
 import (
+	"bytes"
+	"context"
 	"fmt"
 	"github.com/fuchuan9982/LinuxOps/internal/model"
 	"golang.org/x/crypto/ssh"
@@ -73,4 +75,38 @@ func (c *Client) Run(cmd string) (string, int, error) {
 		return string(b), x.ExitStatus(), e
 	}
 	return string(b), -1, e
+}
+
+// RunContext executes a remote command and closes the SSH session when ctx is cancelled.
+func (c *Client) RunContext(ctx context.Context, cmd string) (string, int, error) {
+	if err := ctx.Err(); err != nil {
+		return "", -1, err
+	}
+	s, err := c.NewSession()
+	if err != nil {
+		return "", -1, err
+	}
+	defer s.Close()
+	var output bytes.Buffer
+	s.Stdout = &output
+	s.Stderr = &output
+	if err = s.Start(cmd); err != nil {
+		return output.String(), -1, err
+	}
+	done := make(chan error, 1)
+	go func() { done <- s.Wait() }()
+	select {
+	case err = <-done:
+		if err == nil {
+			return output.String(), 0, nil
+		}
+		if exit, ok := err.(*ssh.ExitError); ok {
+			return output.String(), exit.ExitStatus(), err
+		}
+		return output.String(), -1, err
+	case <-ctx.Done():
+		_ = s.Close()
+		<-done
+		return output.String(), -1, ctx.Err()
+	}
 }
