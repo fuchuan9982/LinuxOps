@@ -116,3 +116,14 @@
 3. CI 编译成功不等于真实 Windows 电脑验收。
 4. 不提交服务器密码、私钥、API Token、邮箱密码或其他秘密。
 5. 未经用户明确授权，不连接真实服务器执行变更。
+
+
+## 2026-12-22 UI rebuild batch (Run126–Run134)
+
+- Added a vertical left workspace navigation for the seven existing pages; navigation buttons call the existing TabWidget page switcher.
+- Reduced the startup window target to 640x580 and removed the clipped top metric-card row; asset totals remain in the status bar.
+- Windows CI Run133 and Run134 passed Go tests, Windows x64 build, 8-second startup smoke test, and artifact upload.
+- Run134 artifact: `LinuxOps-Go-Windows-x64`; EXE SHA256: `b447d0e74b072798866cc770b54e84b206a490e4bb07a5ab1da2a48ce4d79b86`.
+- Screenshot acceptance is still **not passed**: native TabWidget header remains light, the right side of the window/content is still clipped on the 1024x768 CI desktop, and lower asset editor fields are not fully visible. Do not mark the UI complete.
+- Remaining UI work: replace TabWidget with a real page stack/custom content host (not just a second navigation layer), constrain/scroll wide form rows, then capture and review screenshots at 1024x768 and 1366x768.
+- Not yet completed: manual interaction testing on a user's Windows PC, 500-target stress test, 4-hour stability test, and production release acceptance.
