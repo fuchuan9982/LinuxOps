@@ -91,5 +91,6 @@ jobs:
           path: |
             dist/LinuxOps.exe
             dist/LinuxOps-startup-screen.png
+            dist/LinuxOps-maximized-screen.png
           if-no-files-found: error
           retention-days: 14
