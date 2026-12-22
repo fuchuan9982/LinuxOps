@@ -38,3 +38,15 @@ func TestExecuteSkipsDisabledServers(t *testing.T) {
 		t.Fatalf("disabled server should not execute, got status %q", got[0].Status)
 	}
 }
+
+func TestStatusForContextErrors(t *testing.T) {
+	if got := statusForError(context.Canceled); got != "cancelled" {
+		t.Errorf("cancel status = %q", got)
+	}
+	if got := statusForError(context.DeadlineExceeded); got != "timeout" {
+		t.Errorf("timeout status = %q", got)
+	}
+	if got := statusForError(context.DeadlineExceeded); got == "failed" {
+		t.Errorf("deadline should not be marked as ordinary failure")
+	}
+}
