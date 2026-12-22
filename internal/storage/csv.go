@@ -12,8 +12,12 @@ import (
 )
 
 var forbiddenCSVColumns = map[string]bool{
-	"password": true, "passwd": true, "secret": true, "private_key": true,
-	"privatekey": true, "token": true, "credential": true, "passphrase": true,
+	"password": true, "login_password": true, "ssh_password": true, "root_password": true,
+	"passwd": true, "pwd": true, "pass": true, "secret": true, "secret_key": true,
+	"private_key": true, "privatekey": true, "ssh_private_key": true,
+	"token": true, "access_token": true, "refresh_token": true,
+	"api_key": true, "apikey": true, "authorization": true,
+	"credential": true, "credentials": true, "passphrase": true, "key_passphrase": true,
 }
 
 func ImportCSV(path string) ([]model.Server, error) {
@@ -32,7 +36,8 @@ func ImportCSV(path string) ([]model.Server, error) {
 	idx := map[string]int{}
 	for i, h := range header {
 		k := strings.ToLower(strings.TrimSpace(h))
-		if forbiddenCSVColumns[k] {
+		normalized := strings.NewReplacer("-", "_", " ", "_").Replace(k)
+		if forbiddenCSVColumns[k] || forbiddenCSVColumns[normalized] {
 			return nil, fmt.Errorf("CSV 不允许包含敏感列：%s", k)
 		}
 		if k == "" {
