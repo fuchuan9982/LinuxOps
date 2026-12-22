@@ -936,7 +936,7 @@ func main() {
 					Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "分组（精确匹配）"}, LineEdit{AssignTo: &assetGroup}, PushButton{Text: "筛选", OnClicked: refresh}, PushButton{Text: "清除", OnClicked: func() { assetKeyword.SetText(""); assetGroup.SetText(""); refresh() }}}},
 				}},
 				TextEdit{AssignTo: &inventory, ReadOnly: true, VScroll: true, Font: Font{Family: "Consolas", PointSize: 9}, MinSize: Size{Height: 140}},
-				GroupBox{Title: "添加 / 编辑服务器", Layout: Grid{Columns: 2, Spacing: 6}, Children: []Widget{
+				GroupBox{Title: "添加 / 编辑服务器", Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: Grid{Columns: 2, Spacing: 6}, Children: []Widget{
 					Label{Text: "编辑/删除 ID（留空为新增）"}, LineEdit{AssignTo: &editID}, Label{Text: "名称"}, LineEdit{AssignTo: &name},
 					Label{Text: "地址/IP"}, LineEdit{AssignTo: &address}, Label{Text: "SSH 端口"}, LineEdit{AssignTo: &port, Text: "22"},
 					Label{Text: "登录用户"}, LineEdit{AssignTo: &username, Text: "ubuntu"}, Label{Text: "私钥路径"}, LineEdit{AssignTo: &keyPath},
@@ -948,24 +948,24 @@ func main() {
 					Composite{Layout: HBox{Spacing: 8}, Children: []Widget{PushButton{Text: "导入资产 CSV", OnClicked: importServers}, PushButton{Text: "导出资产 CSV", OnClicked: exportServers}}},
 				}},
 			}}},
-			{Title: "批量 SSH", Layout: VBox{Spacing: 8}, Children: []Widget{
+			{Title: "批量 SSH", Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{
 				Label{Text: "必须明确填写服务器资产 ID（多个用英文逗号分隔）；不再默认对全部服务器执行。并发 5 · 单台连接超时 15 秒"},
 				Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "目标 ID"}, LineEdit{AssignTo: &batchTargets}, Label{Text: "命令"}, LineEdit{AssignTo: &command, Text: "hostname && uptime"}, PushButton{Text: "确认并执行", OnClicked: batchRun}, PushButton{Text: "取消当前任务", OnClicked: cancelBatch}, PushButton{Text: "导出任务报告", OnClicked: exportTasks}}},
 				Label{Text: "任务输出 / 逐台结果", Font: Font{Bold: true}}, TextEdit{AssignTo: &taskLog, ReadOnly: true, VScroll: true, HScroll: true, Font: Font{Family: "Consolas", PointSize: 9}},
 			}},
-			{Title: "巡检报告", Layout: VBox{Spacing: 8}, Children: []Widget{
+			{Title: "巡检报告", Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{
 				Label{Text: "输入服务器资产 ID、名称或 IP；执行只读巡检。"}, Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "目标服务器"}, LineEdit{AssignTo: &inspectID}, PushButton{Text: "开始巡检", OnClicked: inspectOne}, PushButton{Text: "批量巡检", OnClicked: inspectBatch}, PushButton{Text: "停止巡检", OnClicked: func() { if inspectionCancel != nil { inspectionCancel() } }}, PushButton{Text: "导出 CSV 报告", OnClicked: exportInspection}}}, TextEdit{AssignTo: &inspectionOut, ReadOnly: true, VScroll: true, HScroll: true, Font: Font{Family: "Consolas", PointSize: 9}},
 			}},
-			{Title: "实时监控", Layout: VBox{Spacing: 8}, Children: []Widget{
+			{Title: "实时监控", Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{
 				Label{Text: "支持手动采样和自动轮询；CPU、内存、Swap、磁盘、负载、运行时间及网络累计流量。"}, Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "目标服务器（多个用逗号分隔）"}, LineEdit{AssignTo: &monitorID}, Label{Text: "间隔秒"}, LineEdit{AssignTo: &monitorInterval, Text: "10"}, PushButton{Text: "单机采样", OnClicked: monitorOne}, PushButton{Text: "批量概览采样", OnClicked: monitorOverview}, PushButton{Text: "停止批量采样", OnClicked: stopOverview}, PushButton{Text: "开始单机自动监控", OnClicked: startMonitor}, PushButton{Text: "停止单机监控", OnClicked: stopMonitor}}}, TextEdit{AssignTo: &monitorOut, ReadOnly: true, VScroll: true, Font: Font{Family: "Consolas", PointSize: 10}},
 			}},
-			{Title: "文件传输", Layout: VBox{Spacing: 8}, Children: []Widget{
+			{Title: "文件传输", Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{
 				Label{Text: "SFTP 上传/下载。请填写目标服务器 ID、名称或 IP，以及完整路径。"}, Composite{Layout: Grid{Columns: 2, Spacing: 8}, Children: []Widget{Label{Text: "目标服务器"}, LineEdit{AssignTo: &transferID}, Label{Text: "本地文件路径"}, LineEdit{AssignTo: &localPath}, Label{Text: "远程文件路径"}, LineEdit{AssignTo: &remotePath}}}, Composite{Layout: HBox{Spacing: 8}, Children: []Widget{PushButton{Text: "上传到服务器", OnClicked: func() { transfer(true) }}, PushButton{Text: "从服务器下载", OnClicked: func() { transfer(false) }}}}, TextEdit{AssignTo: &transferOut, ReadOnly: true, VScroll: true},
 			}},
-			{Title: "软件与服务", Layout: VBox{Spacing: 8}, Children: []Widget{
+			{Title: "软件与服务", Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{
 				Label{Text: "目标服务器可填写多个 ID/名称/IP（英文逗号分隔）。批量安装默认并发 5；批量重启需双重确认。远端需配置 sudo -n 权限。"}, Composite{Layout: Grid{Columns: 2, Spacing: 8}, Children: []Widget{Label{Text: "目标服务器"}, LineEdit{AssignTo: &opsID}, Label{Text: "软件包名"}, LineEdit{AssignTo: &packageName}, Label{Text: "服务名"}, LineEdit{AssignTo: &serviceName}}}, Composite{Layout: HBox{Spacing: 6}, Children: []Widget{PushButton{Text: "安装软件包", OnClicked: installPackage}, PushButton{Text: "批量安装", OnClicked: func() { batchOps(false) }}, PushButton{Text: "批量重启服务器…", OnClicked: func() { batchOps(true) }}, PushButton{Text: "停止批量任务", OnClicked: func() { if opsBatchCancel != nil { opsBatchCancel() } }}, PushButton{Text: "服务状态", OnClicked: func() { serviceAction("status") }}, PushButton{Text: "启动", OnClicked: func() { serviceAction("start") }}, PushButton{Text: "停止", OnClicked: func() { serviceAction("stop") }}, PushButton{Text: "重启服务", OnClicked: func() { serviceAction("restart") }}, PushButton{Text: "重启服务器…", OnClicked: reboot}}}, TextEdit{AssignTo: &opsOut, ReadOnly: true, VScroll: true},
 			}},
-			{Title: "功能状态", Layout: VBox{Spacing: 10}, Children: []Widget{
+			{Title: "功能状态", Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 10}, Children: []Widget{
 				Label{Text: "已接入：服务器资产本地保存、批量 SSH 执行、DPAPI 凭据加密、严格 known_hosts 主机指纹校验。", Font: Font{Bold: true}},
 				Label{Text: "后端模块已具备：巡检采集、CPU/内存/磁盘/网络指标、SFTP 传输、软件包与 systemd 操作、任务 CSV 导出。"},
 				Label{Text: "已接入界面：单机/批量巡检（并发 5、可取消）、巡检报告、单机/多机监控采样、自动轮询与失败退避、最近采样历史、SFTP 文件传输、软件安装、systemd 服务操作、双重确认重启、任务 CSV 报告导出。多机监控支持最多 500 台目标、并发上限 5、取消任务；历史记录仅保存在当前会话内。"},
@@ -1015,7 +1015,7 @@ func main() {
 			_ = mw.SetSizePixels(walk.Size{Width: width, Height: height})
 		}
 	}
-	applyDarkTheme(mw)
+	applyDarkTheme(mw, []*walk.LineEdit{inspectID, monitorID, monitorInterval, transferID, localPath, remotePath, opsID, packageName, serviceName, name, address, port, username, keyPath, group, secret, command, editID, csvPath, batchTargets, assetKeyword, assetGroup}, []*walk.TextEdit{inventory, taskLog, inspectionOut, monitorOut, transferOut, opsOut})
 	refresh()
 	log("LinuxOps 工作台已启动。首次连接前，请先通过可信渠道核验服务器指纹并写入 known_hosts。")
 	mw.Run()
@@ -1024,10 +1024,15 @@ func main() {
 // applyDarkTheme enables the Windows dark title bar and requests dark common-control
 // rendering on supported Windows 10/11 builds. Unsupported controls retain their
 // system rendering rather than being forced into unreadable custom colors.
-func applyDarkTheme(mw *walk.MainWindow) {
+func applyDarkTheme(mw *walk.MainWindow, lineEdits []*walk.LineEdit, textEdits []*walk.TextEdit) {
 	if mw == nil { return }
 	background, err := walk.NewSolidColorBrush(walk.RGB(25, 28, 34))
 	if err == nil { mw.SetBackground(background) }
+	controlBackground, controlErr := walk.NewSolidColorBrush(walk.RGB(34, 39, 48))
+	if controlErr == nil {
+		for _, edit := range lineEdits { if edit != nil { edit.SetBackground(controlBackground); edit.SetTextColor(walk.RGB(235, 238, 242)) } }
+		for _, edit := range textEdits { if edit != nil { edit.SetBackground(controlBackground); edit.SetTextColor(walk.RGB(235, 238, 242)) } }
+	}
 	theme, _ := syscall.UTF16PtrFromString("DarkMode_Explorer")
 	if theme != nil {
 		_ = win.SetWindowTheme(mw.Handle(), theme, nil)
