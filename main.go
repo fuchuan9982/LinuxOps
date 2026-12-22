@@ -54,6 +54,7 @@ func main() {
 	var name, address, port, username, keyPath, group, secret, command *walk.LineEdit
 	var editID, csvPath, batchTargets, assetKeyword, assetGroup *walk.LineEdit
 	var status *walk.Label
+	var latestInspection *model.Inspection
 	var monitorCancel context.CancelFunc
 	var batchCancel context.CancelFunc
 	var shuttingDown atomic.Bool
@@ -369,6 +370,18 @@ func main() {
 			walk.MsgBox(mw, "导出完成", "任务报告已保存："+path, walk.MsgBoxIconInformation)
 		}
 	}
+	exportInspection := func() {
+		if latestInspection == nil {
+			walk.MsgBox(mw, "暂无巡检数据", "请先成功执行一次巡检，再导出报告。", walk.MsgBoxIconInformation)
+			return
+		}
+		path := filepath.Join(root, "inspection-report.csv")
+		if e := report.ExportInspections(path, []model.Inspection{*latestInspection}); e != nil {
+			walk.MsgBox(mw, "导出失败", e.Error(), walk.MsgBoxIconError)
+		} else {
+			walk.MsgBox(mw, "导出完成", "巡检报告已保存："+path, walk.MsgBoxIconInformation)
+		}
+	}
 	addServer := func() {
 		p := 22
 		if strings.TrimSpace(port.Text()) != "" {
@@ -674,7 +687,7 @@ func main() {
 				Label{Text: "任务输出 / 逐台结果", Font: Font{Bold: true}}, TextEdit{AssignTo: &taskLog, ReadOnly: true, VScroll: true, HScroll: true, Font: Font{Family: "Consolas", PointSize: 9}},
 			}},
 			{Title: "巡检报告", Layout: VBox{Spacing: 8}, Children: []Widget{
-				Label{Text: "输入服务器资产 ID、名称或 IP；执行只读巡检。"}, Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "目标服务器"}, LineEdit{AssignTo: &inspectID}, PushButton{Text: "开始巡检", OnClicked: inspectOne}}}, TextEdit{AssignTo: &inspectionOut, ReadOnly: true, VScroll: true, HScroll: true, Font: Font{Family: "Consolas", PointSize: 9}},
+				Label{Text: "输入服务器资产 ID、名称或 IP；执行只读巡检。"}, Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "目标服务器"}, LineEdit{AssignTo: &inspectID}, PushButton{Text: "开始巡检", OnClicked: inspectOne}, PushButton{Text: "导出 CSV 报告", OnClicked: exportInspection}}}, TextEdit{AssignTo: &inspectionOut, ReadOnly: true, VScroll: true, HScroll: true, Font: Font{Family: "Consolas", PointSize: 9}},
 			}},
 			{Title: "实时监控", Layout: VBox{Spacing: 8}, Children: []Widget{
 				Label{Text: "支持手动采样和自动轮询；CPU、内存、Swap、磁盘、负载、运行时间及网络累计流量。"}, Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "目标服务器"}, LineEdit{AssignTo: &monitorID}, Label{Text: "间隔秒"}, LineEdit{AssignTo: &monitorInterval, Text: "10"}, PushButton{Text: "立即采样", OnClicked: monitorOne}, PushButton{Text: "开始自动监控", OnClicked: startMonitor}, PushButton{Text: "停止监控", OnClicked: stopMonitor}}}, TextEdit{AssignTo: &monitorOut, ReadOnly: true, VScroll: true, Font: Font{Family: "Consolas", PointSize: 10}},
