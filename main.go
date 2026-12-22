@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+	"syscall"
+	"unsafe"
 	"time"
 
 	"github.com/fuchuan9982/LinuxOps/internal/batch"
@@ -1013,7 +1015,35 @@ func main() {
 			_ = mw.SetSizePixels(walk.Size{Width: width, Height: height})
 		}
 	}
+	applyDarkTheme(mw)
 	refresh()
 	log("LinuxOps 工作台已启动。首次连接前，请先通过可信渠道核验服务器指纹并写入 known_hosts。")
 	mw.Run()
+}
+
+// applyDarkTheme enables the Windows dark title bar and requests dark common-control
+// rendering on supported Windows 10/11 builds. Unsupported controls retain their
+// system rendering rather than being forced into unreadable custom colors.
+func applyDarkTheme(mw *walk.MainWindow) {
+	if mw == nil { return }
+	background, err := walk.NewSolidColorBrush(walk.RGB(25, 28, 34))
+	if err == nil { mw.SetBackground(background) }
+	theme, _ := syscall.UTF16PtrFromString("DarkMode_Explorer")
+	if theme != nil {
+		_ = win.SetWindowTheme(mw.Handle(), theme, nil)
+		callback := syscall.NewCallback(func(hwnd win.HWND, _ uintptr) uintptr {
+			_ = win.SetWindowTheme(hwnd, theme, nil)
+			return 1
+		})
+		win.EnumChildWindows(mw.Handle(), callback, 0)
+	}
+	// DWMWA_USE_IMMERSIVE_DARK_MODE is 20 on current Windows 11 and 19
+	// on some Windows 10 builds.
+	dwm := syscall.NewLazyDLL("dwmapi.dll")
+	proc := dwm.NewProc("DwmSetWindowAttribute")
+	if proc.Find() == nil {
+		dark := int32(1)
+		_, _, _ = proc.Call(uintptr(mw.Handle()), 20, uintptr(unsafe.Pointer(&dark)), uintptr(unsafe.Sizeof(dark)))
+		_, _, _ = proc.Call(uintptr(mw.Handle()), 19, uintptr(unsafe.Pointer(&dark)), uintptr(unsafe.Sizeof(dark)))
+	}
 }
