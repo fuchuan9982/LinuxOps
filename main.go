@@ -53,6 +53,7 @@ func main() {
 	var editID, csvPath, batchTargets, assetKeyword, assetGroup *walk.LineEdit
 	var status *walk.Label
 	var monitorCancel context.CancelFunc
+	var batchCancel context.CancelFunc
 	refresh := func() {
 		if inventory == nil {
 			return
@@ -494,7 +495,18 @@ func main() {
 		}
 		walk.MsgBox(mw, "导出完成", "资产 CSV 已导出（不含密码和私钥内容）：\r\n"+path, walk.MsgBoxIconInformation)
 	}
+	cancelBatch := func() {
+		if batchCancel == nil {
+			return
+		}
+		batchCancel()
+		log("已请求取消当前批量任务；正在等待各 SSH 会话关闭。")
+	}
 	batchRun := func() {
+		if batchCancel != nil {
+			walk.MsgBox(mw, "任务正在运行", "当前已有批量任务，请等待完成或先点击取消。", walk.MsgBoxIconInformation)
+			return
+		}
 		cmd := strings.TrimSpace(command.Text())
 		if cmd == "" {
 			walk.MsgBox(mw, "提示", "请输入要执行的命令", walk.MsgBoxIconWarning)
@@ -545,6 +557,7 @@ func main() {
 		log(fmt.Sprintf("开始批量任务，目标 %d 台，并发上限 5", len(servers)))
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+			batchCancel = cancel
 			defer cancel()
 			results := batch.Runner{Concurrency: 5, Timeout: 15 * time.Second}.Execute(ctx, servers, cmd, func(s model.Server) string { v, _ := vault.Get(s.ID); return v })
 			ok, fail := 0, 0
@@ -568,12 +581,21 @@ func main() {
 				storedResults[i].Output = secure.Redact(storedResults[i].Output)
 				storedResults[i].Error = secure.Redact(storedResults[i].Error)
 			}
-			task := model.Task{ID: fmt.Sprintf("task-%d", startedAt.UnixNano()), Name: "批量 SSH", Command: secure.Redact(cmd), Status: "completed", Total: len(results), Success: ok, Failed: fail, StartedAt: startedAt, FinishedAt: time.Now(), Results: storedResults}
+			taskStatus := "completed"
+			if ctx.Err() == context.Canceled {
+				taskStatus = "cancelled"
+			} else if ctx.Err() == context.DeadlineExceeded {
+				taskStatus = "timeout"
+			}
+			task := model.Task{ID: fmt.Sprintf("task-%d", startedAt.UnixNano()), Name: "批量 SSH", Command: secure.Redact(cmd), Status: taskStatus, Total: len(results), Success: ok, Failed: fail, StartedAt: startedAt, FinishedAt: time.Now(), Results: storedResults}
 			store.AddTask(task)
 			if e := store.Save(); e != nil {
 				mw.Synchronize(func() { log("任务结果保存失败：" + e.Error()) })
 			}
-			mw.Synchronize(func() { log(fmt.Sprintf("任务结束：成功 %d，失败/取消 %d", ok, fail)) })
+			mw.Synchronize(func() {
+				batchCancel = nil
+				log(fmt.Sprintf("任务结束：成功 %d，失败/取消 %d，状态 %s", ok, fail, taskStatus))
+			})
 		}()
 	}
 
@@ -595,7 +617,7 @@ func main() {
 			}},
 			{Title: "批量 SSH", Layout: VBox{Spacing: 8}, Children: []Widget{
 				Label{Text: "必须明确填写服务器资产 ID（多个用英文逗号分隔）；不再默认对全部服务器执行。并发 5 · 单台连接超时 15 秒"},
-				Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "目标 ID"}, LineEdit{AssignTo: &batchTargets}, Label{Text: "命令"}, LineEdit{AssignTo: &command, Text: "hostname && uptime"}, PushButton{Text: "确认并执行", OnClicked: batchRun}, PushButton{Text: "导出任务报告", OnClicked: exportTasks}}},
+				Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "目标 ID"}, LineEdit{AssignTo: &batchTargets}, Label{Text: "命令"}, LineEdit{AssignTo: &command, Text: "hostname && uptime"}, PushButton{Text: "确认并执行", OnClicked: batchRun}, PushButton{Text: "取消当前任务", OnClicked: cancelBatch}, PushButton{Text: "导出任务报告", OnClicked: exportTasks}}},
 				Label{Text: "任务输出 / 逐台结果", Font: Font{Bold: true}}, TextEdit{AssignTo: &taskLog, ReadOnly: true, VScroll: true, HScroll: true, Font: Font{Family: "Consolas", PointSize: 9}},
 			}},
 			{Title: "巡检报告", Layout: VBox{Spacing: 8}, Children: []Widget{
