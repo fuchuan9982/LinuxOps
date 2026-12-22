@@ -1128,13 +1128,14 @@ func hideTabHeaders(pages *walk.TabWidget) {
 	sendMessage := user32.NewProc("SendMessageW")
 	setWindowPos := user32.NewProc("SetWindowPos")
 	hwnd := uintptr(pages.Handle())
-	style, _, _ := getStyle.Call(hwnd, uintptr(int32(-16)))
+	gwlStyle := ^uintptr(15) // GWL_STYLE (-16)
+	style, _, _ := getStyle.Call(hwnd, gwlStyle)
 	if style == 0 {
 		return
 	}
 	// TCS_BUTTONS | TCS_FIXEDWIDTH, then shrink each tab item to 1x1.
 	style |= 0x0100 | 0x0400
-	setStyle.Call(hwnd, uintptr(int32(-16)), style)
+	setStyle.Call(hwnd, gwlStyle, style)
 	// TCM_SETITEMSIZE = WM_USER + 41; MAKELONG(1, 1).
 	sendMessage.Call(hwnd, 0x1329, 0, 0x00010001)
 	// SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_FRAMECHANGED.
