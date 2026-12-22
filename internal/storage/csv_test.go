@@ -62,4 +62,3 @@ func TestExportCSVDoesNotExportPassword(t *testing.T) {
 		t.Fatalf("secret leaked in CSV: %s", b)
 	}
 }
-[exit status 0]
