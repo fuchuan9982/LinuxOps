@@ -1009,13 +1009,13 @@ func main() {
 		Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 10}, Children: []Widget{
 			Composite{MinSize: Size{Width: 132}, MaxSize: Size{Width: 132}, Background: SolidColorBrush{Color: walk.RGB(29, 34, 42)}, Layout: VBox{Margins: Margins{Left: 8, Top: 10, Right: 8, Bottom: 10}, Spacing: 8}, Children: []Widget{
 				Label{Text: "工作区导航", Background: SolidColorBrush{Color: walk.RGB(29, 34, 42)}, TextColor: walk.RGB(145, 160, 180), Font: Font{PointSize: 9, Bold: true}},
-				PushButton{Text: "▣  服务器资产", OnClicked: func() { if pages != nil { _ = showPage(0) } }},
-				PushButton{Text: "⌘  批量 SSH", OnClicked: func() { if pages != nil { _ = showPage(1) } }},
-				PushButton{Text: "▤  巡检报告", OnClicked: func() { if pages != nil { _ = showPage(2) } }},
-				PushButton{Text: "◉  实时监控", OnClicked: func() { if pages != nil { _ = showPage(3) } }},
-				PushButton{Text: "⇅  文件传输", OnClicked: func() { if pages != nil { _ = showPage(4) } }},
-				PushButton{Text: "⚙  软件与服务", OnClicked: func() { if pages != nil { _ = showPage(5) } }},
-				PushButton{Text: "☷  功能状态", OnClicked: func() { if pages != nil { _ = showPage(6) } }},
+				PushButton{Text: "▣  服务器资产", OnClicked: func() { if pageViews[0] != nil { showPage(0) } }},
+				PushButton{Text: "⌘  批量 SSH", OnClicked: func() { if pageViews[1] != nil { showPage(1) } }},
+				PushButton{Text: "▤  巡检报告", OnClicked: func() { if pageViews[2] != nil { showPage(2) } }},
+				PushButton{Text: "◉  实时监控", OnClicked: func() { if pageViews[3] != nil { showPage(3) } }},
+				PushButton{Text: "⇅  文件传输", OnClicked: func() { if pageViews[4] != nil { showPage(4) } }},
+				PushButton{Text: "⚙  软件与服务", OnClicked: func() { if pageViews[5] != nil { showPage(5) } }},
+				PushButton{Text: "☷  功能状态", OnClicked: func() { if pageViews[6] != nil { showPage(6) } }},
 			}},
 			Composite{Layout: VBox{Spacing: 0}, Children: []Widget{
 Composite{AssignTo: &pageViews[0], Visible: true, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{ScrollView{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{
