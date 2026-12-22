@@ -35,7 +35,7 @@ func UploadContext(ctx context.Context,c *ssh.Client,local,remote string,progres
  if err=copyWithContext(ctx,dst,src,st.Size(),progress); err!=nil{return err}
  if err=dst.Sync(); err!=nil{return err}
  if err=dst.Close(); err!=nil{return err}
- if err=cl.Rename(tmp,remote); err!=nil{return err}
+ if err=cl.PosixRename(tmp,remote); err!=nil{return err}
  committed=true
  return nil
 }
