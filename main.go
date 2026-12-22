@@ -713,6 +713,18 @@ func main() {
 			walk.MsgBox(mw, "导出完成", "巡检报告已保存："+path, walk.MsgBoxIconInformation)
 		}
 	}
+	exportInspectionHTML := func() {
+		if latestInspection == nil {
+			walk.MsgBox(mw, "暂无巡检数据", "请先成功执行一次巡检，再导出报告。", walk.MsgBoxIconInformation)
+			return
+		}
+		path := filepath.Join(root, "inspection-report.html")
+		if e := report.ExportInspectionHTML(path, []model.Inspection{*latestInspection}); e != nil {
+			walk.MsgBox(mw, "导出失败", e.Error(), walk.MsgBoxIconError)
+		} else {
+			walk.MsgBox(mw, "导出完成", "HTML 巡检报告已保存："+path, walk.MsgBoxIconInformation)
+		}
+	}
 	addServer := func() {
 		p := 22
 		if strings.TrimSpace(port.Text()) != "" {
@@ -1028,7 +1040,7 @@ func main() {
 					if inspectionCancel != nil {
 						inspectionCancel()
 					}
-				}}, PushButton{Text: "导出 CSV 报告", OnClicked: exportInspection}}}, TextEdit{AssignTo: &inspectionOut, ReadOnly: true, VScroll: true, HScroll: true, Font: Font{Family: "Consolas", PointSize: 9}},
+				}}, PushButton{Text: "导出 CSV 报告", OnClicked: exportInspection}, PushButton{Text: "导出 HTML 报告", OnClicked: exportInspectionHTML}}}, TextEdit{AssignTo: &inspectionOut, ReadOnly: true, VScroll: true, HScroll: true, Font: Font{Family: "Consolas", PointSize: 9}},
 			}},
 			{Title: "实时监控", Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{
 				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "支持手动采样和自动轮询；CPU、内存、Swap、磁盘、负载、运行时间及网络累计流量。"}, Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "目标服务器（多个用逗号分隔）"}, LineEdit{AssignTo: &monitorID}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "间隔秒"}, LineEdit{AssignTo: &monitorInterval, Text: "10"}, PushButton{Text: "单机采样", OnClicked: monitorOne}, PushButton{Text: "批量概览采样", OnClicked: monitorOverview}, PushButton{Text: "停止批量采样", OnClicked: stopOverview}, PushButton{Text: "开始单机自动监控", OnClicked: startMonitor}, PushButton{Text: "停止单机监控", OnClicked: stopMonitor}}}, TextEdit{AssignTo: &monitorOut, ReadOnly: true, VScroll: true, Font: Font{Family: "Consolas", PointSize: 10}},
