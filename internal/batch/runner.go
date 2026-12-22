@@ -69,4 +69,3 @@ func (r Runner) Execute(ctx context.Context, servers []model.Server, command str
 	wg.Wait()
 	return out
 }
-[exit status 0]
