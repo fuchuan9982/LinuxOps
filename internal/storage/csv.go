@@ -96,11 +96,14 @@ func ImportCSV(path string) ([]model.Server, error) {
 }
 
 func ExportCSV(path string, servers []model.Server) error {
-	f, err := os.Create(path)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
+	if err = f.Chmod(0600); err != nil {
+		return err
+	}
 	w := csv.NewWriter(f)
 	if err = w.Write([]string{"id", "name", "address", "port", "username", "group", "key_path", "enabled"}); err != nil {
 		return err
