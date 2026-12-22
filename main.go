@@ -1004,7 +1004,7 @@ func main() {
 		}()
 	}
 
-	err = (MainWindow{AssignTo: &mw, Title: "LinuxOps｜Linux 服务器运维控制台", MinSize: Size{Width: 700, Height: 540}, Size: Size{Width: 820, Height: 650}, Font: Font{Family: "Segoe UI", PointSize: 10}, Layout: VBox{Margins: Margins{Left: 18, Top: 14, Right: 18, Bottom: 14}, Spacing: 10}, Children: []Widget{
+	err = (MainWindow{AssignTo: &mw, Title: "LinuxOps｜Linux 服务器运维控制台", MinSize: Size{Width: 760, Height: 600}, Size: Size{Width: 1100, Height: 760}, Font: Font{Family: "Segoe UI", PointSize: 10}, Layout: VBox{Margins: Margins{Left: 18, Top: 14, Right: 18, Bottom: 14}, Spacing: 10}, Children: []Widget{
 		Label{MinSize: Size{Height: 44}, Alignment: AlignHNearVCenter, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "LINUXOPS   |   Linux 服务器批量运维平台  /  Ubuntu 优先适配", Font: Font{PointSize: 18, Bold: true}},
 		Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 10}, Children: []Widget{
 			Composite{MinSize: Size{Width: 132}, MaxSize: Size{Width: 132}, Background: SolidColorBrush{Color: walk.RGB(29, 34, 42)}, Layout: VBox{Margins: Margins{Left: 8, Top: 10, Right: 8, Bottom: 10}, Spacing: 8}, Children: []Widget{
@@ -1099,7 +1099,7 @@ Composite{AssignTo: &pageViews[6], Visible: false, Background: SolidColorBrush{C
 	screenH := int(win.GetSystemMetrics(win.SM_CYSCREEN))
 	// Keep the first-run window inside conservative desktop bounds. Some CI/Wine
 	// environments report a virtual screen larger than the visible desktop.
-	width, height := 820, 650
+	width, height := 1100, 760
 	if screenW > 0 && width > screenW-24 { width = screenW-24 }
 	if screenH > 0 && height > screenH-64 { height = screenH-64 }
 	if width < 580 { width = 580 }
