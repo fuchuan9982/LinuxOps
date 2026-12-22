@@ -113,4 +113,3 @@ func ExportCSV(path string, servers []model.Server) error {
 	w.Flush()
 	return w.Error()
 }
-[exit status 0]
