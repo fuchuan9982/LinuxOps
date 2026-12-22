@@ -58,3 +58,22 @@ func ParseOutput(o string, at time.Time) model.Metric {
 	}
 	return m
 }
+
+// RetryDelay returns a bounded exponential backoff for failed monitor polls.
+// A successful poll should reset the failure count to zero.
+func RetryDelay(base time.Duration, failures int) time.Duration {
+	if base < 5*time.Second {
+		base = 5 * time.Second
+	}
+	if failures < 1 {
+		return base
+	}
+	if failures > 6 {
+		failures = 6
+	}
+	d := base * time.Duration(1<<uint(failures))
+	if d > 5*time.Minute {
+		return 5 * time.Minute
+	}
+	return d
+}
