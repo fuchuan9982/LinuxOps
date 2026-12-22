@@ -11,8 +11,14 @@ import (
 	"time"
 
 	"github.com/fuchuan9982/LinuxOps/internal/batch"
+	"github.com/fuchuan9982/LinuxOps/internal/inspection"
 	"github.com/fuchuan9982/LinuxOps/internal/model"
+	"github.com/fuchuan9982/LinuxOps/internal/monitor"
+	"github.com/fuchuan9982/LinuxOps/internal/ops"
+	"github.com/fuchuan9982/LinuxOps/internal/report"
 	"github.com/fuchuan9982/LinuxOps/internal/secure"
+	"github.com/fuchuan9982/LinuxOps/internal/sftp"
+	"github.com/fuchuan9982/LinuxOps/internal/sshclient"
 	"github.com/fuchuan9982/LinuxOps/internal/storage"
 	"github.com/lxn/walk"
 	. "github.com/lxn/walk/declarative"
@@ -41,7 +47,8 @@ func main() {
 	}
 
 	var mw *walk.MainWindow
-	var inventory, taskLog *walk.TextEdit
+	var inventory, taskLog, inspectionOut, monitorOut, transferOut, opsOut *walk.TextEdit
+	var inspectID, monitorID, transferID, localPath, remotePath, opsID, packageName, serviceName *walk.LineEdit
 	var name, address, port, username, keyPath, group, secret, command *walk.LineEdit
 	var status *walk.Label
 	refresh := func() {
@@ -66,6 +73,178 @@ func main() {
 	log := func(s string) {
 		if taskLog != nil {
 			taskLog.AppendText(time.Now().Format("15:04:05") + "  " + s + "\r\n")
+		}
+	}
+	connect := func(id string) (*sshclient.Client, error) {
+		id = strings.TrimSpace(id)
+		var target *model.Server
+		for _, v := range store.Snapshot().Servers {
+			if v.ID == id || v.Name == id || v.Address == id {
+				x := v
+				target = &x
+				break
+			}
+		}
+		if target == nil {
+			return nil, fmt.Errorf("找不到服务器，请填写资产 ID、名称或 IP")
+		}
+		if !target.Enabled {
+			return nil, fmt.Errorf("该服务器已停用")
+		}
+		password, _ := vault.Get(target.ID)
+		target.Password = password
+		return sshclient.Dial(*target, "", 15*time.Second)
+	}
+	inspectOne := func() {
+		id := inspectID.Text()
+		go func() {
+			c, e := connect(id)
+			if e != nil {
+				mw.Synchronize(func() { inspectionOut.SetText("连接失败：" + e.Error()) })
+				return
+			}
+			defer c.Close()
+			var target model.Server
+			for _, v := range store.Snapshot().Servers {
+				if v.ID == strings.TrimSpace(id) || v.Name == strings.TrimSpace(id) || v.Address == strings.TrimSpace(id) {
+					target = v
+					break
+				}
+			}
+			result, e := inspection.Run(c, target)
+			mw.Synchronize(func() {
+				if e != nil {
+					inspectionOut.SetText("巡检失败：" + e.Error())
+					return
+				}
+				inspectionOut.SetText(fmt.Sprintf("服务器：%s  (%s)\r\n主机名：%s\r\n系统：%s\r\n内核：%s\r\nCPU 核数：%s\r\n内存：\r\n%s\r\n磁盘：\r\n%s\r\nInode：\r\n%s\r\n负载：%s\r\n待更新：%s\r\n失败服务：\r\n%s\r\n告警：%v", result.ServerName, result.Address, result.Hostname, result.OS, result.Kernel, result.CPU, result.Memory, result.Disk, result.Inodes, result.Load, result.Updates, result.FailedUnits, result.Warnings))
+			})
+		}()
+	}
+	monitorOne := func() {
+		id := monitorID.Text()
+		go func() {
+			c, e := connect(id)
+			if e != nil {
+				mw.Synchronize(func() { monitorOut.SetText("连接失败：" + e.Error()) })
+				return
+			}
+			defer c.Close()
+			m, e := monitor.Sample(c)
+			mw.Synchronize(func() {
+				if e != nil {
+					monitorOut.SetText("采样失败：" + e.Error())
+					return
+				}
+				monitorOut.SetText(fmt.Sprintf("采样时间：%s\r\nCPU：%.1f%%\r\n内存：%.1f%%\r\nSwap：%.1f%%\r\n根分区：%.1f%%\r\nLoad 1m：%.2f\r\n运行时间：%s 秒\r\n网络累计接收：%d bytes\r\n网络累计发送：%d bytes", m.At.Format("2006-01-02 15:04:05"), m.CPUPercent, m.MemoryPercent, m.SwapPercent, m.DiskPercent, m.Load1, m.Uptime, m.RXBytes, m.TXBytes))
+			})
+		}()
+	}
+	transfer := func(upload bool) {
+		id, local, remote := transferID.Text(), localPath.Text(), remotePath.Text()
+		if strings.TrimSpace(local) == "" || strings.TrimSpace(remote) == "" {
+			walk.MsgBox(mw, "参数错误", "本地路径和远程路径不能为空", walk.MsgBoxIconWarning)
+			return
+		}
+		go func() {
+			c, e := connect(id)
+			if e != nil {
+				mw.Synchronize(func() { transferOut.SetText("连接失败：" + e.Error()) })
+				return
+			}
+			defer c.Close()
+			var action string
+			if upload {
+				action = "上传"
+				e = sftptransfer.Upload(c.Client, local, remote, nil)
+			} else {
+				action = "下载"
+				e = sftptransfer.Download(c.Client, remote, local, nil)
+			}
+			mw.Synchronize(func() {
+				if e != nil {
+					transferOut.SetText(action + "失败：" + e.Error())
+				} else {
+					transferOut.SetText(action + "完成：\r\n本地：" + local + "\r\n远程：" + remote)
+				}
+			})
+		}()
+	}
+	installPackage := func() {
+		id, pkg := opsID.Text(), packageName.Text()
+		if walk.MsgBox(mw, "确认安装", "将在目标服务器安装软件包："+pkg+"\r\n需要 sudo -n 权限，是否继续？", walk.MsgBoxOKCancel|walk.MsgBoxIconWarning) != walk.DlgCmdOK {
+			return
+		}
+		go func() {
+			c, e := connect(id)
+			if e != nil {
+				mw.Synchronize(func() { opsOut.SetText(e.Error()) })
+				return
+			}
+			defer c.Close()
+			o, e := ops.Install(c, pkg)
+			mw.Synchronize(func() {
+				if e != nil {
+					opsOut.SetText("安装失败：" + e.Error() + "\r\n" + o)
+				} else {
+					opsOut.SetText("安装完成：\r\n" + o)
+				}
+			})
+		}()
+	}
+	serviceAction := func(action string) {
+		id, name := opsID.Text(), serviceName.Text()
+		if action != "status" && walk.MsgBox(mw, "确认服务操作", "确定执行 systemctl "+action+" "+name+"？", walk.MsgBoxOKCancel|walk.MsgBoxIconWarning) != walk.DlgCmdOK {
+			return
+		}
+		go func() {
+			c, e := connect(id)
+			if e != nil {
+				mw.Synchronize(func() { opsOut.SetText(e.Error()) })
+				return
+			}
+			defer c.Close()
+			o, e := ops.Service(c, name, action)
+			mw.Synchronize(func() {
+				if e != nil {
+					opsOut.SetText("操作失败：" + e.Error() + "\r\n" + o)
+				} else {
+					opsOut.SetText(o)
+				}
+			})
+		}()
+	}
+	reboot := func() {
+		if walk.MsgBox(mw, "高风险操作：批量重启", "此操作会立即重启目标服务器。请确认已填写正确的服务器 ID/名称/IP。继续？", walk.MsgBoxOKCancel|walk.MsgBoxIconWarning) != walk.DlgCmdOK {
+			return
+		}
+		if walk.MsgBox(mw, "二次确认", "再次确认：现在重启该服务器？", walk.MsgBoxYesNo|walk.MsgBoxIconWarning) != walk.DlgCmdYes {
+			return
+		}
+		id := opsID.Text()
+		go func() {
+			c, e := connect(id)
+			if e != nil {
+				mw.Synchronize(func() { opsOut.SetText(e.Error()) })
+				return
+			}
+			defer c.Close()
+			e = ops.Reboot(c, true)
+			mw.Synchronize(func() {
+				if e != nil {
+					opsOut.SetText("重启命令返回：" + e.Error())
+				} else {
+					opsOut.SetText("已发送重启命令")
+				}
+			})
+		}()
+	}
+	exportTasks := func() {
+		path := filepath.Join(root, "task-report.csv")
+		if e := report.ExportTasks(path, store.Snapshot().Tasks); e != nil {
+			walk.MsgBox(mw, "导出失败", e.Error(), walk.MsgBoxIconError)
+		} else {
+			walk.MsgBox(mw, "导出完成", "任务报告已保存："+path, walk.MsgBoxIconInformation)
 		}
 	}
 	addServer := func() {
@@ -133,7 +312,7 @@ func main() {
 		}()
 	}
 
-	_, err = (MainWindow{AssignTo: &mw, Title: "LinuxOps｜Linux 服务器运维控制台", MinSize: Size{Width: 1000, Height: 680}, Size: Size{Width: 1180, Height: 800}, Layout: VBox{Margins: Margins{Left: 18, Top: 14, Right: 18, Bottom: 14}, Spacing: 10}, Children: []Widget{
+	err = (MainWindow{AssignTo: &mw, Title: "LinuxOps｜Linux 服务器运维控制台", MinSize: Size{Width: 1000, Height: 680}, Size: Size{Width: 1180, Height: 800}, Layout: VBox{Margins: Margins{Left: 18, Top: 14, Right: 18, Bottom: 14}, Spacing: 10}, Children: []Widget{
 		Composite{Layout: HBox{Spacing: 12}, Children: []Widget{Label{Text: "LINUXOPS", Font: Font{PointSize: 22, Bold: true}}, Label{Text: "Linux 服务器批量运维平台  /  Ubuntu 优先适配"}, HSpacer{}, Label{Text: "WINDOWS x64 · GO EDITION"}}},
 		TabWidget{Pages: []TabPage{
 			{Title: "服务器资产", Layout: VBox{Spacing: 8}, Children: []Widget{
@@ -149,18 +328,30 @@ func main() {
 			}},
 			{Title: "批量 SSH", Layout: VBox{Spacing: 8}, Children: []Widget{
 				Label{Text: "对所有已启用服务器执行命令 · 默认并发 5 · 单台连接超时 15 秒"},
-				Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "命令", MinSize: Size{Width: 55}}, LineEdit{AssignTo: &command, Text: "hostname && uptime"}, PushButton{Text: "确认并执行", OnClicked: batchRun}}},
+				Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "命令", MinSize: Size{Width: 55}}, LineEdit{AssignTo: &command, Text: "hostname && uptime"}, PushButton{Text: "确认并执行", OnClicked: batchRun}, PushButton{Text: "导出任务报告", OnClicked: exportTasks}}},
 				Label{Text: "任务输出 / 逐台结果", Font: Font{Bold: true}}, TextEdit{AssignTo: &taskLog, ReadOnly: true, VScroll: true, HScroll: true, Font: Font{Family: "Consolas", PointSize: 9}},
+			}},
+			{Title: "巡检报告", Layout: VBox{Spacing: 8}, Children: []Widget{
+				Label{Text: "输入服务器资产 ID、名称或 IP；执行只读巡检。"}, Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "目标服务器"}, LineEdit{AssignTo: &inspectID}, PushButton{Text: "开始巡检", OnClicked: inspectOne}}}, TextEdit{AssignTo: &inspectionOut, ReadOnly: true, VScroll: true, HScroll: true, Font: Font{Family: "Consolas", PointSize: 9}},
+			}},
+			{Title: "实时监控", Layout: VBox{Spacing: 8}, Children: []Widget{
+				Label{Text: "单次采样；CPU、内存、Swap、磁盘、负载、运行时间及网络累计流量。"}, Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "目标服务器"}, LineEdit{AssignTo: &monitorID}, PushButton{Text: "立即采样", OnClicked: monitorOne}}}, TextEdit{AssignTo: &monitorOut, ReadOnly: true, VScroll: true, Font: Font{Family: "Consolas", PointSize: 10}},
+			}},
+			{Title: "文件传输", Layout: VBox{Spacing: 8}, Children: []Widget{
+				Label{Text: "SFTP 上传/下载。请填写目标服务器 ID、名称或 IP，以及完整路径。"}, Composite{Layout: Grid{Columns: 2, Spacing: 8}, Children: []Widget{Label{Text: "目标服务器"}, LineEdit{AssignTo: &transferID}, Label{Text: "本地文件路径"}, LineEdit{AssignTo: &localPath}, Label{Text: "远程文件路径"}, LineEdit{AssignTo: &remotePath}}}, Composite{Layout: HBox{Spacing: 8}, Children: []Widget{PushButton{Text: "上传到服务器", OnClicked: func() { transfer(true) }}, PushButton{Text: "从服务器下载", OnClicked: func() { transfer(false) }}}}, TextEdit{AssignTo: &transferOut, ReadOnly: true, VScroll: true},
+			}},
+			{Title: "软件与服务", Layout: VBox{Spacing: 8}, Children: []Widget{
+				Label{Text: "软件安装与 systemd 服务管理。目标服务器填写 ID、名称或 IP；远端需配置 sudo -n 权限。"}, Composite{Layout: Grid{Columns: 2, Spacing: 8}, Children: []Widget{Label{Text: "目标服务器"}, LineEdit{AssignTo: &opsID}, Label{Text: "软件包名"}, LineEdit{AssignTo: &packageName}, Label{Text: "服务名"}, LineEdit{AssignTo: &serviceName}}}, Composite{Layout: HBox{Spacing: 6}, Children: []Widget{PushButton{Text: "安装软件包", OnClicked: installPackage}, PushButton{Text: "服务状态", OnClicked: func() { serviceAction("status") }}, PushButton{Text: "启动", OnClicked: func() { serviceAction("start") }}, PushButton{Text: "停止", OnClicked: func() { serviceAction("stop") }}, PushButton{Text: "重启服务", OnClicked: func() { serviceAction("restart") }}, PushButton{Text: "重启服务器…", OnClicked: reboot}}}, TextEdit{AssignTo: &opsOut, ReadOnly: true, VScroll: true},
 			}},
 			{Title: "功能状态", Layout: VBox{Spacing: 10}, Children: []Widget{
 				Label{Text: "已接入：服务器资产本地保存、批量 SSH 执行、DPAPI 凭据加密、严格 known_hosts 主机指纹校验。", Font: Font{Bold: true}},
 				Label{Text: "后端模块已具备：巡检采集、CPU/内存/磁盘/网络指标、SFTP 传输、软件包与 systemd 操作、任务 CSV 导出。"},
-				Label{Text: "待完成界面接入：巡检报告、实时监控图表、文件传输、软件安装/服务管理、批量重启安全流程。"},
+				Label{Text: "已接入界面：巡检报告、监控单次采样、SFTP 文件传输、软件安装、systemd 服务操作、双重确认重启、任务 CSV 报告导出。监控目前为手动单次采样，自动刷新和图表仍待完善。"},
 				Label{Text: "安全：未知 SSH 主机指纹不会自动信任；批量命令执行前需确认；不把密码写入资产 JSON。"},
 			}},
 		}},
 		Label{AssignTo: &status, Text: "正在加载资产..."},
-	}}).Run()
+	}}).Create()
 	if err != nil {
 		walk.MsgBox(nil, "LinuxOps 启动失败", err.Error(), walk.MsgBoxIconError)
 		return
@@ -169,4 +360,3 @@ func main() {
 	log("LinuxOps 工作台已启动。首次连接前，请先通过可信渠道核验服务器指纹并写入 known_hosts。")
 	mw.Run()
 }
-[exit status 0]
