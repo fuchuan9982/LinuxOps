@@ -17,7 +17,7 @@ func TestCollect500HostsStress(t *testing.T) {
 		servers[i] = model.Server{ID: fmt.Sprintf("srv-%03d", i), Enabled: true}
 	}
 	var active, peak, sampled atomic.Int32
-	got := Collect(context.Background(), servers, 100, func(ctx context.Context, s model.Server) (model.Metric, error) {
+	got := Collect(context.Background(), servers, 5, func(ctx context.Context, s model.Server) (model.Metric, error) {
 		n := active.Add(1)
 		for {
 			p := peak.Load()
@@ -33,7 +33,7 @@ func TestCollect500HostsStress(t *testing.T) {
 	if len(got) != 500 {
 		t.Fatalf("want 500 results, got %d", len(got))
 	}
-	if peak.Load() > 64 || peak.Load() < 2 {
+	if peak.Load() > 5 || peak.Load() < 2 {
 		t.Fatalf("concurrency cap not enforced: peak=%d", peak.Load())
 	}
 	if sampled.Load() != 500 {
