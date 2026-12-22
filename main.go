@@ -255,21 +255,23 @@ func main() {
 						}
 					} else if ctx.Err() == nil {
 						failures++
+						failCount := failures
 						errText := e.Error()
-						delay := monitor.RetryDelay(time.Duration(seconds)*time.Second, failures)
+						delay := monitor.RetryDelay(time.Duration(seconds)*time.Second, failCount)
 						syncUI(func() {
 							if ctx.Err() == nil {
-								monitorOut.SetText(fmt.Sprintf("采样失败：%s\\r\\n连续失败：%d 次\\r\\n下次重试：%s", errText, failures, delay))
+								monitorOut.SetText(fmt.Sprintf("采样失败：%s\\r\\n连续失败：%d 次\\r\\n下次重试：%s", errText, failCount, delay))
 							}
 						})
 					}
 				} else if ctx.Err() == nil {
 					failures++
+					failCount := failures
 					errText := e.Error()
-					delay := monitor.RetryDelay(time.Duration(seconds)*time.Second, failures)
+					delay := monitor.RetryDelay(time.Duration(seconds)*time.Second, failCount)
 					syncUI(func() {
 						if ctx.Err() == nil {
-							monitorOut.SetText(fmt.Sprintf("连接失败：%s\\r\\n连续失败：%d 次\\r\\n下次重试：%s", errText, failures, delay))
+							monitorOut.SetText(fmt.Sprintf("连接失败：%s\\r\\n连续失败：%d 次\\r\\n下次重试：%s", errText, failCount, delay))
 						}
 					})
 				}
