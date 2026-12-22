@@ -9,10 +9,28 @@ import (
 	"golang.org/x/crypto/ssh/knownhosts"
 	"net"
 	"os"
+	"sync"
 	"time"
 )
 
 type Client struct{ *ssh.Client }
+
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.b.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.b.String()
+}
 
 func Dial(s model.Server, passphrase string, timeout time.Duration) (*Client, error) {
 	if timeout <= 0 {
@@ -87,7 +105,7 @@ func (c *Client) RunContext(ctx context.Context, cmd string) (string, int, error
 		return "", -1, err
 	}
 	defer s.Close()
-	var output bytes.Buffer
+	var output lockedBuffer
 	s.Stdout = &output
 	s.Stderr = &output
 	if err = s.Start(cmd); err != nil {
