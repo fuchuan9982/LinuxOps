@@ -259,13 +259,28 @@ func main() {
 				return
 			}
 			defer c.Close()
-			var action string
+			action := "下载"
 			if upload {
 				action = "上传"
-				e = sftptransfer.Upload(c.Client, local, remote, nil)
+			}
+			var lastUpdate int64
+			progress := func(done, total int64) {
+				if done-lastUpdate < 1<<20 && done < total {
+					return
+				}
+				lastUpdate = done
+				percent := 0.0
+				if total > 0 {
+					percent = float64(done) / float64(total) * 100
+				}
+				syncUI(func() {
+					transferOut.SetText(fmt.Sprintf("%s中：%d / %d bytes（%.1f%%）", action, done, total, percent))
+				})
+			}
+			if upload {
+				e = sftptransfer.Upload(c.Client, local, remote, progress)
 			} else {
-				action = "下载"
-				e = sftptransfer.Download(c.Client, remote, local, nil)
+				e = sftptransfer.Download(c.Client, remote, local, progress)
 			}
 			syncUI(func() {
 				if e != nil {
