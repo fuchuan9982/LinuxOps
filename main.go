@@ -1004,7 +1004,7 @@ func main() {
 		}()
 	}
 
-	err = (MainWindow{AssignTo: &mw, Title: "LinuxOps｜Linux 服务器运维控制台", MinSize: Size{Width: 760, Height: 600}, Size: Size{Width: 820, Height: 650}, Font: Font{Family: "Segoe UI", PointSize: 10}, Layout: VBox{Margins: Margins{Left: 18, Top: 14, Right: 18, Bottom: 14}, Spacing: 10}, Children: []Widget{
+	err = (MainWindow{AssignTo: &mw, Title: "LinuxOps｜Linux 服务器运维控制台", MinSize: Size{Width: 700, Height: 540}, Size: Size{Width: 820, Height: 650}, Font: Font{Family: "Segoe UI", PointSize: 10}, Layout: VBox{Margins: Margins{Left: 18, Top: 14, Right: 18, Bottom: 14}, Spacing: 10}, Children: []Widget{
 		Label{MinSize: Size{Height: 44}, Alignment: AlignHNearVCenter, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "LINUXOPS   |   Linux 服务器批量运维平台  /  Ubuntu 优先适配", Font: Font{PointSize: 18, Bold: true}},
 		Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 10}, Children: []Widget{
 			Composite{MinSize: Size{Width: 132}, MaxSize: Size{Width: 132}, Background: SolidColorBrush{Color: walk.RGB(29, 34, 42)}, Layout: VBox{Margins: Margins{Left: 8, Top: 10, Right: 8, Bottom: 10}, Spacing: 8}, Children: []Widget{
@@ -1075,6 +1075,9 @@ Composite{AssignTo: &pageViews[6], Visible: false, Background: SolidColorBrush{C
 		walk.MsgBox(nil, "LinuxOps 启动失败", err.Error(), walk.MsgBoxIconError)
 		return
 	}
+	// Explicitly enable the native resize frame and maximize/minimize buttons.
+	// 820x650 remains only the initial size; users can freely resize the window.
+	setResizableWindow(mw.Handle())
 	mw.Closing().Attach(func(canceled *bool, reason walk.CloseReason) {
 		if batchCancel != nil {
 			batchCancel()
@@ -1147,4 +1150,27 @@ func applyDarkTheme(mw *walk.MainWindow, lineEdits []*walk.LineEdit, textEdits [
 		_, _, _ = proc.Call(uintptr(mw.Handle()), 20, uintptr(unsafe.Pointer(&dark)), uintptr(unsafe.Sizeof(dark)))
 		_, _, _ = proc.Call(uintptr(mw.Handle()), 19, uintptr(unsafe.Pointer(&dark)), uintptr(unsafe.Sizeof(dark)))
 	}
+}
+
+// setResizableWindow enables standard Windows sizing behavior on the main window.
+func setResizableWindow(hwnd win.HWND) {
+	user32 := syscall.NewLazyDLL("user32.dll")
+	getStyle := user32.NewProc("GetWindowLongPtrW")
+	setStyle := user32.NewProc("SetWindowLongPtrW")
+	setPos := user32.NewProc("SetWindowPos")
+
+	const (
+		gwlStyle       = ^uintptr(15) // -16 (GWL_STYLE)
+		wsThickFrame   = uintptr(0x00040000)
+		wsMaximizeBox  = uintptr(0x00010000)
+		wsMinimizeBox  = uintptr(0x00020000)
+		swpNoSize      = uintptr(0x0001)
+		swpNoMove      = uintptr(0x0002)
+		swpNoZOrder    = uintptr(0x0004)
+		swpFrameChanged = uintptr(0x0020)
+	)
+	style, _, _ := getStyle.Call(uintptr(hwnd), gwlStyle)
+	style |= wsThickFrame | wsMaximizeBox | wsMinimizeBox
+	setStyle.Call(uintptr(hwnd), gwlStyle, style)
+	setPos.Call(uintptr(hwnd), 0, 0, 0, 0, 0, swpNoSize|swpNoMove|swpNoZOrder|swpFrameChanged)
 }
