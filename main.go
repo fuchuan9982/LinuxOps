@@ -51,6 +51,7 @@ func main() {
 	}
 
 	var mw *walk.MainWindow
+	var pages *walk.TabWidget
 	var inventory, taskLog, inspectionOut, monitorOut, transferOut, opsOut *walk.TextEdit
 	var inspectID, monitorID, monitorInterval, transferID, localPath, remotePath, opsID, packageName, serviceName *walk.LineEdit
 	var name, address, port, username, keyPath, group, secret, command *walk.LineEdit
@@ -1002,15 +1003,24 @@ func main() {
 		}()
 	}
 
-	err = (MainWindow{AssignTo: &mw, Title: "LinuxOps｜Linux 服务器运维控制台", MinSize: Size{Width: 860, Height: 580}, Size: Size{Width: 980, Height: 700}, Font: Font{Family: "Segoe UI", PointSize: 10}, Layout: VBox{Margins: Margins{Left: 18, Top: 14, Right: 18, Bottom: 14}, Spacing: 10}, Children: []Widget{
+	err = (MainWindow{AssignTo: &mw, Title: "LinuxOps｜Linux 服务器运维控制台", MinSize: Size{Width: 780, Height: 540}, Size: Size{Width: 900, Height: 640}, Font: Font{Family: "Segoe UI", PointSize: 10}, Layout: VBox{Margins: Margins{Left: 18, Top: 14, Right: 18, Bottom: 14}, Spacing: 10}, Children: []Widget{
 		Label{MinSize: Size{Height: 44}, Alignment: AlignHNearVCenter, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "LINUXOPS   |   Linux 服务器批量运维平台  /  Ubuntu 优先适配", Font: Font{PointSize: 18, Bold: true}},
 		Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 10}, Children: []Widget{
-			Composite{MinSize: Size{Width: 150, Height: 66}, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, Layout: VBox{Margins: Margins{Left: 12, Top: 8, Right: 8, Bottom: 8}, Spacing: 3}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(150, 160, 174), Text: "服务器总数"}, Label{AssignTo: &metricTotal, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(240, 243, 247), Text: "0", Font: Font{PointSize: 18, Bold: true}}}},
-			Composite{MinSize: Size{Width: 150, Height: 66}, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, Layout: VBox{Margins: Margins{Left: 12, Top: 8, Right: 8, Bottom: 8}, Spacing: 3}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(150, 160, 174), Text: "已启用"}, Label{AssignTo: &metricEnabled, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(80, 190, 140), Text: "0", Font: Font{PointSize: 18, Bold: true}}}},
-			Composite{MinSize: Size{Width: 150, Height: 66}, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, Layout: VBox{Margins: Margins{Left: 12, Top: 8, Right: 8, Bottom: 8}, Spacing: 3}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(150, 160, 174), Text: "已停用"}, Label{AssignTo: &metricDisabled, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(235, 170, 90), Text: "0", Font: Font{PointSize: 18, Bold: true}}}},
-			Composite{MinSize: Size{Width: 240, Height: 66}, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, Layout: VBox{Margins: Margins{Left: 12, Top: 8, Right: 8, Bottom: 8}, Spacing: 3}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(150, 160, 174), Text: "安全保护"}, Label{AssignTo: &metricSecurity, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(100, 180, 230), Text: "DPAPI / SSH 指纹校验", Font: Font{PointSize: 10, Bold: true}}}},
+			Composite{MinSize: Size{Width: 132, Height: 62}, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, Layout: VBox{Margins: Margins{Left: 12, Top: 8, Right: 8, Bottom: 8}, Spacing: 3}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(150, 160, 174), Text: "服务器总数"}, Label{AssignTo: &metricTotal, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(240, 243, 247), Text: "0", Font: Font{PointSize: 18, Bold: true}}}},
+			Composite{MinSize: Size{Width: 132, Height: 62}, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, Layout: VBox{Margins: Margins{Left: 12, Top: 8, Right: 8, Bottom: 8}, Spacing: 3}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(150, 160, 174), Text: "已启用"}, Label{AssignTo: &metricEnabled, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(80, 190, 140), Text: "0", Font: Font{PointSize: 18, Bold: true}}}},
+			Composite{MinSize: Size{Width: 132, Height: 62}, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, Layout: VBox{Margins: Margins{Left: 12, Top: 8, Right: 8, Bottom: 8}, Spacing: 3}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(150, 160, 174), Text: "已停用"}, Label{AssignTo: &metricDisabled, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(235, 170, 90), Text: "0", Font: Font{PointSize: 18, Bold: true}}}},
+			Composite{MinSize: Size{Width: 210, Height: 62}, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, Layout: VBox{Margins: Margins{Left: 12, Top: 8, Right: 8, Bottom: 8}, Spacing: 3}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(150, 160, 174), Text: "安全保护"}, Label{AssignTo: &metricSecurity, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(100, 180, 230), Text: "DPAPI / SSH 指纹校验", Font: Font{PointSize: 10, Bold: true}}}},
 		}},
-		TabWidget{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, ContentMargins: Margins{Left: 14, Top: 14, Right: 14, Bottom: 14}, Pages: []TabPage{
+		Composite{Background: SolidColorBrush{Color: walk.RGB(29, 34, 42)}, Layout: HBox{Margins: Margins{Left: 8, Top: 6, Right: 8, Bottom: 6}, Spacing: 6}, Children: []Widget{
+			PushButton{Text: "服务器资产", OnClicked: func() { if pages != nil { _ = pages.SetCurrentIndex(0) } }},
+			PushButton{Text: "批量 SSH", OnClicked: func() { if pages != nil { _ = pages.SetCurrentIndex(1) } }},
+			PushButton{Text: "巡检报告", OnClicked: func() { if pages != nil { _ = pages.SetCurrentIndex(2) } }},
+			PushButton{Text: "实时监控", OnClicked: func() { if pages != nil { _ = pages.SetCurrentIndex(3) } }},
+			PushButton{Text: "文件传输", OnClicked: func() { if pages != nil { _ = pages.SetCurrentIndex(4) } }},
+			PushButton{Text: "软件与服务", OnClicked: func() { if pages != nil { _ = pages.SetCurrentIndex(5) } }},
+			PushButton{Text: "功能状态", OnClicked: func() { if pages != nil { _ = pages.SetCurrentIndex(6) } }},
+		}},
+		TabWidget{AssignTo: &pages, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, ContentMargins: Margins{Left: 14, Top: 14, Right: 14, Bottom: 14}, Pages: []TabPage{
 			{Title: "服务器资产", Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Content: ScrollView{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{
 				Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "服务器清单（本地保存；密码使用 Windows DPAPI 加密）", Font: Font{Bold: true}},
 				Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 4}, Children: []Widget{
@@ -1089,11 +1099,11 @@ func main() {
 	screenH := int(win.GetSystemMetrics(win.SM_CYSCREEN))
 	// Keep the first-run window inside conservative desktop bounds. Some CI/Wine
 	// environments report a virtual screen larger than the visible desktop.
-	width, height := 980, 700
+	width, height := 900, 640
 	if screenW > 0 && width > screenW-24 { width = screenW-24 }
 	if screenH > 0 && height > screenH-64 { height = screenH-64 }
-	if width < 760 { width = 760 }
-	if height < 540 { height = 540 }
+	if width < 700 { width = 700 }
+	if height < 500 { height = 500 }
 	x, y := 12, 12
 	_ = mw.SetBoundsPixels(walk.Rectangle{X: x, Y: y, Width: width, Height: height})
 	applyDarkTheme(mw, []*walk.LineEdit{inspectID, monitorID, monitorInterval, transferID, localPath, remotePath, opsID, packageName, serviceName, name, address, port, username, keyPath, group, secret, command, editID, csvPath, batchTargets, assetKeyword, assetGroup}, []*walk.TextEdit{inventory, taskLog, inspectionOut, monitorOut, transferOut, opsOut})
