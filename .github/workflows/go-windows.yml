@@ -51,11 +51,29 @@ jobs:
           Write-Host "LinuxOps.exe remained running for 8 seconds (PID: $($p.Id))"
           Add-Type -AssemblyName System.Windows.Forms
           Add-Type -AssemblyName System.Drawing
+          Add-Type @"
+          using System;
+          using System.Runtime.InteropServices;
+          public static class LinuxOpsWindowCheck {
+            [DllImport("user32.dll", EntryPoint="GetWindowLongPtrW")]
+            public static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
+            [DllImport("user32.dll")]
+            public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
+          }
+          "@
+          $style = [LinuxOpsWindowCheck]::GetWindowLongPtr($p.MainWindowHandle, -16).ToInt64()
+          if (($style -band 0x00040000) -eq 0) { throw "Resizable frame (WS_THICKFRAME) is missing" }
+          if (($style -band 0x00010000) -eq 0) { throw "Maximize button (WS_MAXIMIZEBOX) is missing" }
+          Write-Host "Resizable frame and maximize button verified."
           $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
           $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
           $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
           $bitmap.Save("dist/LinuxOps-startup-screen.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          [LinuxOpsWindowCheck]::ShowWindowAsync($p.MainWindowHandle, 3) | Out-Null
+          Start-Sleep -Seconds 2
+          $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+          $bitmap.Save("dist/LinuxOps-maximized-screen.png", [System.Drawing.Imaging.ImageFormat]::Png)
           $graphics.Dispose()
           $bitmap.Dispose()
           Stop-Process -Id $p.Id -Force
