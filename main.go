@@ -1006,12 +1006,6 @@ func main() {
 	err = (MainWindow{AssignTo: &mw, Title: "LinuxOps｜Linux 服务器运维控制台", MinSize: Size{Width: 680, Height: 500}, Size: Size{Width: 760, Height: 600}, Font: Font{Family: "Segoe UI", PointSize: 10}, Layout: VBox{Margins: Margins{Left: 18, Top: 14, Right: 18, Bottom: 14}, Spacing: 10}, Children: []Widget{
 		Label{MinSize: Size{Height: 44}, Alignment: AlignHNearVCenter, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "LINUXOPS   |   Linux 服务器批量运维平台  /  Ubuntu 优先适配", Font: Font{PointSize: 18, Bold: true}},
 		Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 10}, Children: []Widget{
-			Composite{MinSize: Size{Width: 270, Height: 54}, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, Layout: VBox{Margins: Margins{Left: 12, Top: 8, Right: 8, Bottom: 8}, Spacing: 3}, Children: []Widget{
-				Label{Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(150, 160, 174), Text: "资产总览 / 总数 · 启用 · 停用"},
-				Label{AssignTo: &metricTotal, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, TextColor: walk.RGB(240, 243, 247), Text: "0 · 0 · 0", Font: Font{PointSize: 16, Bold: true}},
-			}},
-		}},
-		Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 10}, Children: []Widget{
 			Composite{MinSize: Size{Width: 132}, MaxSize: Size{Width: 132}, Background: SolidColorBrush{Color: walk.RGB(29, 34, 42)}, Layout: VBox{Margins: Margins{Left: 8, Top: 10, Right: 8, Bottom: 10}, Spacing: 8}, Children: []Widget{
 				Label{Text: "工作区导航", Background: SolidColorBrush{Color: walk.RGB(29, 34, 42)}, TextColor: walk.RGB(145, 160, 180), Font: Font{PointSize: 9, Bold: true}},
 				PushButton{Text: "▣  服务器资产", OnClicked: func() { if pages != nil { _ = pages.SetCurrentIndex(0) } }},
@@ -1137,6 +1131,9 @@ func hideTabHeaders(pages *walk.TabWidget) {
 	style |= 0x0100 | 0x0400
 	setStyle.Call(hwnd, gwlStyle, style)
 	// TCM_SETITEMSIZE = WM_USER + 41; MAKELONG(1, 1).
+	emptyTheme, _ := syscall.UTF16PtrFromString("")
+	_ = win.SetWindowTheme(pages.Handle(), emptyTheme, nil)
+	sendMessage.Call(hwnd, 0x1328, 0, uintptr(walk.RGB(25, 28, 34))) // TCM_SETBKCOLOR
 	sendMessage.Call(hwnd, 0x1329, 0, 0x00010001)
 	// SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_FRAMECHANGED.
 	setWindowPos.Call(hwnd, 0, 0, 0, 0, 0, 0x0027)
