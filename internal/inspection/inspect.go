@@ -1,6 +1,7 @@
 package inspection
 
 import (
+	"context"
 	"github.com/fuchuan9982/LinuxOps/internal/model"
 	"github.com/fuchuan9982/LinuxOps/internal/sshclient"
 	"strings"
@@ -10,7 +11,11 @@ import (
 const command = `printf 'HOSTNAME\n'; hostname; printf '\nOS\n'; . /etc/os-release 2>/dev/null; echo "${PRETTY_NAME:-unknown}"; printf '\nKERNEL\n'; uname -r; printf '\nCPU\n'; nproc; printf '\nMEMORY\n'; free -h; printf '\nDISK\n'; df -hP; printf '\nINODES\n'; df -iP; printf '\nLOAD\n'; uptime; printf '\nFAILED_UNITS\n'; systemctl --failed --no-legend 2>/dev/null | head -30; printf '\nUPDATES\n'; if command -v apt-get >/dev/null; then apt list --upgradable 2>/dev/null | tail -n +2 | wc -l; elif command -v dnf >/dev/null; then dnf -q check-update 2>/dev/null | wc -l; else echo unknown; fi`
 
 func Run(c *sshclient.Client, s model.Server) (model.Inspection, error) {
-	out, _, e := c.Run(command)
+	return RunContext(context.Background(), c, s)
+}
+
+func RunContext(ctx context.Context, c *sshclient.Client, s model.Server) (model.Inspection, error) {
+	out, _, e := c.RunContext(ctx, command)
 	r := model.Inspection{ServerID: s.ID, ServerName: s.Name, Address: s.Address, CollectedAt: time.Now()}
 	if e != nil {
 		r.Warnings = append(r.Warnings, e.Error())
