@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -31,4 +32,15 @@ func TestExportInspections(t *testing.T) {
 	if runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0 {
 		t.Fatalf("report permissions too broad: %o", info.Mode().Perm())
 	}
+}
+
+
+func TestExportInspectionHTML(t *testing.T) {
+ path:=filepath.Join(t.TempDir(),"inspection.html")
+ input:=[]model.Inspection{{ServerID:"srv-1",ServerName:"<生产节点>",Address:"192.0.2.1",OS:"Ubuntu 22.04",Warnings:[]string{"<script>alert(1)</script>"},CollectedAt:time.Now()}}
+ if err:=ExportInspectionHTML(path,input); err!=nil { t.Fatal(err) }
+ b,err:=os.ReadFile(path); if err!=nil { t.Fatal(err) }; content:=string(b)
+ if strings.Contains(content,"<script>alert(1)</script>") || !strings.Contains(content,"&lt;script&gt;") || !strings.Contains(content,"LinuxOps 服务器巡检报告") { t.Fatalf("HTML escaping or report content failed: %s",content) }
+ info,err:=os.Stat(path); if err!=nil { t.Fatal(err) }
+ if runtime.GOOS!="windows" && info.Mode().Perm()&0077!=0 { t.Fatalf("report permissions too broad: %o",info.Mode().Perm()) }
 }
