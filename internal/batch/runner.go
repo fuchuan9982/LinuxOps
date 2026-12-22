@@ -46,7 +46,8 @@ func (r Runner) Execute(ctx context.Context, servers []model.Server, command str
 				res.Status = "cancelled"
 				res.Error = ctx.Err().Error()
 			} else {
-				c, e := sshclient.Dial(s, passphrase(s), r.Timeout)
+				s.Password = passphrase(s)
+				c, e := sshclient.Dial(s, "", r.Timeout)
 				if e != nil {
 					res.Status = "failed"
 					res.Error = e.Error()
@@ -68,3 +69,4 @@ func (r Runner) Execute(ctx context.Context, servers []model.Server, command str
 	wg.Wait()
 	return out
 }
+[exit status 0]
