@@ -30,9 +30,11 @@ func TestImportCSVValidAndDefaults(t *testing.T) {
 }
 
 func TestImportCSVRejectsSecrets(t *testing.T) {
-	p := writeCSV(t, "id,name,address,username,password\ns1,host,192.0.2.1,root,secret\n")
-	if _, err := ImportCSV(p); err == nil || !strings.Contains(err.Error(), "敏感列") {
-		t.Fatalf("expected sensitive column rejection, got %v", err)
+	for _, header := range []string{"password", "api_key", "access-token", "key passphrase", "ssh_private_key", "authorization"} {
+		p := writeCSV(t, "id,name,address,username,"+header+"\ns1,host,192.0.2.1,root,secret\n")
+		if _, err := ImportCSV(p); err == nil || !strings.Contains(err.Error(), "敏感列") {
+			t.Errorf("expected sensitive column rejection for %q, got %v", header, err)
+		}
 	}
 }
 
