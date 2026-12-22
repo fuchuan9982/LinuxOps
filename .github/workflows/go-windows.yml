@@ -15,6 +15,25 @@ permissions:
   contents: read
 
 jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.23.x"
+          cache: true
+      - name: Resolve dependencies
+        run: go mod download
+      - name: Run race detector
+        run: go test -race ./...
+      - name: Repeat 500-host stress tests
+        run: go test ./internal/monitor ./internal/inspection -run '500Hosts' -count=10
+      - name: Run static analysis
+        run: go vet ./...
+
   build:
     runs-on: windows-latest
     steps:
