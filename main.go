@@ -1003,7 +1003,7 @@ func main() {
 		}()
 	}
 
-	err = (MainWindow{AssignTo: &mw, Title: "LinuxOps｜Linux 服务器运维控制台", MinSize: Size{Width: 680, Height: 500}, Size: Size{Width: 760, Height: 600}, Font: Font{Family: "Segoe UI", PointSize: 10}, Layout: VBox{Margins: Margins{Left: 18, Top: 14, Right: 18, Bottom: 14}, Spacing: 10}, Children: []Widget{
+	err = (MainWindow{AssignTo: &mw, Title: "LinuxOps｜Linux 服务器运维控制台", MinSize: Size{Width: 600, Height: 480}, Size: Size{Width: 640, Height: 580}, Font: Font{Family: "Segoe UI", PointSize: 10}, Layout: VBox{Margins: Margins{Left: 18, Top: 14, Right: 18, Bottom: 14}, Spacing: 10}, Children: []Widget{
 		Label{MinSize: Size{Height: 44}, Alignment: AlignHNearVCenter, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "LINUXOPS   |   Linux 服务器批量运维平台  /  Ubuntu 优先适配", Font: Font{PointSize: 18, Bold: true}},
 		Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 10}, Children: []Widget{
 			Composite{MinSize: Size{Width: 132}, MaxSize: Size{Width: 132}, Background: SolidColorBrush{Color: walk.RGB(29, 34, 42)}, Layout: VBox{Margins: Margins{Left: 8, Top: 10, Right: 8, Bottom: 10}, Spacing: 8}, Children: []Widget{
@@ -1095,48 +1095,17 @@ func main() {
 	screenH := int(win.GetSystemMetrics(win.SM_CYSCREEN))
 	// Keep the first-run window inside conservative desktop bounds. Some CI/Wine
 	// environments report a virtual screen larger than the visible desktop.
-	width, height := 760, 600
+	width, height := 640, 580
 	if screenW > 0 && width > screenW-24 { width = screenW-24 }
 	if screenH > 0 && height > screenH-64 { height = screenH-64 }
-	if width < 640 { width = 640 }
+	if width < 580 { width = 580 }
 	if height < 480 { height = 480 }
 	x, y := 12, 12
 	_ = mw.SetBoundsPixels(walk.Rectangle{X: x, Y: y, Width: width, Height: height})
-	hideTabHeaders(pages)
 	applyDarkTheme(mw, []*walk.LineEdit{inspectID, monitorID, monitorInterval, transferID, localPath, remotePath, opsID, packageName, serviceName, name, address, port, username, keyPath, group, secret, command, editID, csvPath, batchTargets, assetKeyword, assetGroup}, []*walk.TextEdit{inventory, taskLog, inspectionOut, monitorOut, transferOut, opsOut})
 	refresh()
 	log("LinuxOps 工作台已启动。首次连接前，请先通过可信渠道核验服务器指纹并写入 known_hosts。")
 	mw.Run()
-}
-
-// hideTabHeaders keeps TabWidget's page management while letting the custom
-// workspace sidebar be the only visible navigation. The native tab buttons are
-// reduced to a one-pixel strip; page switching still uses SetCurrentIndex.
-func hideTabHeaders(pages *walk.TabWidget) {
-	if pages == nil || pages.Handle() == 0 {
-		return
-	}
-	user32 := syscall.NewLazyDLL("user32.dll")
-	getStyle := user32.NewProc("GetWindowLongPtrW")
-	setStyle := user32.NewProc("SetWindowLongPtrW")
-	sendMessage := user32.NewProc("SendMessageW")
-	setWindowPos := user32.NewProc("SetWindowPos")
-	hwnd := uintptr(pages.Handle())
-	gwlStyle := ^uintptr(15) // GWL_STYLE (-16)
-	style, _, _ := getStyle.Call(hwnd, gwlStyle)
-	if style == 0 {
-		return
-	}
-	// TCS_BUTTONS | TCS_FIXEDWIDTH, then shrink each tab item to 1x1.
-	style |= 0x0100 | 0x0400
-	setStyle.Call(hwnd, gwlStyle, style)
-	// TCM_SETITEMSIZE = WM_USER + 41; MAKELONG(1, 1).
-	emptyTheme, _ := syscall.UTF16PtrFromString("")
-	_ = win.SetWindowTheme(pages.Handle(), emptyTheme, nil)
-	sendMessage.Call(hwnd, 0x1328, 0, uintptr(walk.RGB(25, 28, 34))) // TCM_SETBKCOLOR
-	sendMessage.Call(hwnd, 0x1329, 0, 0x00010001)
-	// SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_FRAMECHANGED.
-	setWindowPos.Call(hwnd, 0, 0, 0, 0, 0, 0x0027)
 }
 
 // applyDarkTheme enables the Windows dark title bar and requests dark common-control
