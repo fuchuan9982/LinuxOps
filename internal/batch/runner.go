@@ -2,6 +2,7 @@ package batch
 
 import (
 	"context"
+	"errors"
 	"github.com/fuchuan9982/LinuxOps/internal/model"
 	"github.com/fuchuan9982/LinuxOps/internal/sshclient"
 	"sync"
@@ -55,7 +56,7 @@ func (r Runner) Execute(ctx context.Context, servers []model.Server, command str
 					res.Output, res.ExitCode, e = c.RunContext(ctx, command)
 					_ = c.Close()
 					if e != nil {
-						res.Status = "failed"
+						res.Status = statusForError(e)
 						res.Error = e.Error()
 					} else {
 						res.Status = "success"
@@ -68,4 +69,14 @@ func (r Runner) Execute(ctx context.Context, servers []model.Server, command str
 	}
 	wg.Wait()
 	return out
+}
+
+func statusForError(err error) string {
+	if errors.Is(err, context.Canceled) {
+		return "cancelled"
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "timeout"
+	}
+	return "failed"
 }
