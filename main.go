@@ -56,6 +56,7 @@ func main() {
 	var status *walk.Label
 	var latestInspection *model.Inspection
 	var monitorCancel context.CancelFunc
+	var overviewCancel context.CancelFunc
 	monitorHistory := monitor.NewHistory(60)
 	var batchCancel context.CancelFunc
 	var shuttingDown atomic.Bool
@@ -217,6 +218,81 @@ func main() {
 				monitorOut.SetText(fmt.Sprintf("采样时间：%s\r\nCPU：%.1f%%\r\n内存：%.1f%%\r\nSwap：%.1f%%\r\n根分区：%.1f%%\r\nLoad 1m：%.2f\r\n运行时间：%s 秒\r\n网络累计接收：%d bytes\r\n网络累计发送：%d bytes", m.At.Format("2006-01-02 15:04:05"), m.CPUPercent, m.MemoryPercent, m.SwapPercent, m.DiskPercent, m.Load1, m.Uptime, m.RXBytes, m.TXBytes) + formatMonitorHistory())
 			})
 		}()
+	}
+	monitorOverview := func() {
+		if overviewCancel != nil {
+			walk.MsgBox(mw, "任务正在运行", "当前已有批量监控采样，请先停止。", walk.MsgBoxIconInformation)
+			return
+		}
+		raw := strings.TrimSpace(monitorID.Text())
+		if raw == "" {
+			walk.MsgBox(mw, "缺少目标", "请填写服务器 ID、名称或 IP；多个目标用英文逗号分隔。", walk.MsgBoxIconWarning)
+			return
+		}
+		all := store.Snapshot().Servers
+		servers := make([]model.Server, 0)
+		seen := map[string]bool{}
+		for _, token := range strings.Split(raw, ",") {
+			token = strings.TrimSpace(token)
+			if token == "" || seen[token] { continue }
+			seen[token] = true
+			found := false
+			for _, server := range all {
+				if server.ID == token || server.Name == token || server.Address == token {
+					servers = append(servers, server)
+					found = true
+					break
+				}
+			}
+			if !found {
+				walk.MsgBox(mw, "目标不存在", "找不到服务器资产："+token, walk.MsgBoxIconWarning)
+				return
+			}
+		}
+		if len(servers) == 0 { return }
+		if len(servers) > 500 {
+			walk.MsgBox(mw, "目标数量超限", "单次监控最多选择 500 台服务器。", walk.MsgBoxIconWarning)
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		overviewCancel = cancel
+		monitorOut.SetText(fmt.Sprintf("批量监控采样中：%d 台目标，并发上限 5；单台超时 12 秒。\\r\\n", len(servers)))
+		go func() {
+			results := monitor.Collect(ctx, servers, 5, func(parent context.Context, server model.Server) (model.Metric, error) {
+				c, err := connect(server.ID)
+				if err != nil { return model.Metric{}, err }
+				defer c.Close()
+				sampleCtx, sampleCancel := context.WithTimeout(parent, 12*time.Second)
+				defer sampleCancel()
+				return monitor.SampleContext(sampleCtx, c)
+			})
+			var out strings.Builder
+			ok, failed := 0, 0
+			fmt.Fprintf(&out, "批量监控采样完成：目标 %d 台\\r\\n", len(results))
+			fmt.Fprintf(&out, "%-20s %-22s %-9s %-8s %-8s %-8s %-8s %s\\r\\n", "服务器", "地址", "状态", "CPU", "内存", "Swap", "磁盘", "Load")
+			for _, result := range results {
+				if result.Err != nil {
+					failed++
+					fmt.Fprintf(&out, "%-20s %-22s %-9s %s\\r\\n", result.Server.Name, result.Server.Address, "离线/失败", secure.Redact(result.Err.Error()))
+					continue
+				}
+				ok++
+				m := result.Metric
+				fmt.Fprintf(&out, "%-20s %-22s %-9s %-7.1f%% %-7.1f%% %-7.1f%% %-7.1f%% %.2f\\r\\n", result.Server.Name, result.Server.Address, "在线", m.CPUPercent, m.MemoryPercent, m.SwapPercent, m.DiskPercent, m.Load1)
+			}
+			fmt.Fprintf(&out, "\\r\\n汇总：在线 %d 台，失败/停用 %d 台；采样时间：%s", ok, failed, time.Now().Format("2006-01-02 15:04:05"))
+			cancel()
+			syncUI(func() {
+				overviewCancel = nil
+				monitorOut.SetText(out.String())
+			})
+		}()
+	}
+	stopOverview := func() {
+		if overviewCancel != nil {
+			overviewCancel()
+			monitorOut.AppendText("\\r\\n已请求停止批量监控采样。")
+		}
 	}
 	startMonitor := func() {
 		if monitorCancel != nil {
@@ -748,7 +824,7 @@ func main() {
 				Label{Text: "输入服务器资产 ID、名称或 IP；执行只读巡检。"}, Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "目标服务器"}, LineEdit{AssignTo: &inspectID}, PushButton{Text: "开始巡检", OnClicked: inspectOne}, PushButton{Text: "导出 CSV 报告", OnClicked: exportInspection}}}, TextEdit{AssignTo: &inspectionOut, ReadOnly: true, VScroll: true, HScroll: true, Font: Font{Family: "Consolas", PointSize: 9}},
 			}},
 			{Title: "实时监控", Layout: VBox{Spacing: 8}, Children: []Widget{
-				Label{Text: "支持手动采样和自动轮询；CPU、内存、Swap、磁盘、负载、运行时间及网络累计流量。"}, Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "目标服务器"}, LineEdit{AssignTo: &monitorID}, Label{Text: "间隔秒"}, LineEdit{AssignTo: &monitorInterval, Text: "10"}, PushButton{Text: "立即采样", OnClicked: monitorOne}, PushButton{Text: "开始自动监控", OnClicked: startMonitor}, PushButton{Text: "停止监控", OnClicked: stopMonitor}}}, TextEdit{AssignTo: &monitorOut, ReadOnly: true, VScroll: true, Font: Font{Family: "Consolas", PointSize: 10}},
+				Label{Text: "支持手动采样和自动轮询；CPU、内存、Swap、磁盘、负载、运行时间及网络累计流量。"}, Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "目标服务器（多个用逗号分隔）"}, LineEdit{AssignTo: &monitorID}, Label{Text: "间隔秒"}, LineEdit{AssignTo: &monitorInterval, Text: "10"}, PushButton{Text: "单机采样", OnClicked: monitorOne}, PushButton{Text: "批量概览采样", OnClicked: monitorOverview}, PushButton{Text: "停止批量采样", OnClicked: stopOverview}, PushButton{Text: "开始单机自动监控", OnClicked: startMonitor}, PushButton{Text: "停止单机监控", OnClicked: stopMonitor}}}, TextEdit{AssignTo: &monitorOut, ReadOnly: true, VScroll: true, Font: Font{Family: "Consolas", PointSize: 10}},
 			}},
 			{Title: "文件传输", Layout: VBox{Spacing: 8}, Children: []Widget{
 				Label{Text: "SFTP 上传/下载。请填写目标服务器 ID、名称或 IP，以及完整路径。"}, Composite{Layout: Grid{Columns: 2, Spacing: 8}, Children: []Widget{Label{Text: "目标服务器"}, LineEdit{AssignTo: &transferID}, Label{Text: "本地文件路径"}, LineEdit{AssignTo: &localPath}, Label{Text: "远程文件路径"}, LineEdit{AssignTo: &remotePath}}}, Composite{Layout: HBox{Spacing: 8}, Children: []Widget{PushButton{Text: "上传到服务器", OnClicked: func() { transfer(true) }}, PushButton{Text: "从服务器下载", OnClicked: func() { transfer(false) }}}}, TextEdit{AssignTo: &transferOut, ReadOnly: true, VScroll: true},
