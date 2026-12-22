@@ -133,6 +133,31 @@ func main() {
 		target.Password = password
 		return sshclient.Dial(*target, "", 15*time.Second)
 	}
+	testConnection := func() {
+		id := strings.TrimSpace(editID.Text())
+		if id == "" {
+			walk.MsgBox(mw, "缺少目标", "请先填写要测试的服务器资产 ID、名称或 IP。", walk.MsgBoxIconWarning)
+			return
+		}
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			c, e := connect(id)
+			if e != nil {
+				syncUI(func() { walk.MsgBox(mw, "SSH 连接失败", e.Error(), walk.MsgBoxIconError) })
+				return
+			}
+			defer c.Close()
+			out, code, e := c.RunContext(ctx, "printf 'LinuxOps SSH test OK\\n'; hostname; uptime")
+			syncUI(func() {
+				if e != nil {
+					walk.MsgBox(mw, "SSH 测试失败", secure.Redact(e.Error()), walk.MsgBoxIconError)
+					return
+				}
+				walk.MsgBox(mw, "SSH 连接成功", fmt.Sprintf("目标：%s\\r\\n退出码：%d\\r\\n\\r\\n%s", id, code, secure.Redact(strings.TrimSpace(out))), walk.MsgBoxIconInformation)
+			})
+		}()
+	}
 	inspectOne := func() {
 		id := inspectID.Text()
 		go func() {
@@ -614,10 +639,10 @@ func main() {
 			return
 		}
 		startedAt := time.Now()
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		batchCancel = cancel
 		log(fmt.Sprintf("开始批量任务，目标 %d 台，并发上限 5", len(servers)))
 		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-			batchCancel = cancel
 			defer cancel()
 			results := batch.Runner{Concurrency: 5, Timeout: 15 * time.Second}.Execute(ctx, servers, cmd, func(s model.Server) string { v, _ := vault.Get(s.ID); return v })
 			ok, fail := 0, 0
@@ -674,7 +699,7 @@ func main() {
 					Label{Text: "地址/IP"}, LineEdit{AssignTo: &address}, Label{Text: "SSH 端口"}, LineEdit{AssignTo: &port, Text: "22"},
 					Label{Text: "登录用户"}, LineEdit{AssignTo: &username, Text: "ubuntu"}, Label{Text: "私钥路径"}, LineEdit{AssignTo: &keyPath},
 					Label{Text: "分组"}, LineEdit{AssignTo: &group}, Label{Text: "登录密码"}, LineEdit{AssignTo: &secret, PasswordMode: true},
-					Label{Text: "凭据保护"}, Label{Text: "Windows DPAPI（当前用户）"}, PushButton{Text: "载入此 ID", OnClicked: loadServer}, PushButton{Text: "保存新增/编辑", OnClicked: addServer}, PushButton{Text: "启用/停用", OnClicked: toggleServer}, PushButton{Text: "删除此 ID", OnClicked: deleteServer},
+					Label{Text: "凭据保护"}, Label{Text: "Windows DPAPI（当前用户）"}, PushButton{Text: "载入此 ID", OnClicked: loadServer}, PushButton{Text: "保存新增/编辑", OnClicked: addServer}, PushButton{Text: "启用/停用", OnClicked: toggleServer}, PushButton{Text: "删除此 ID", OnClicked: deleteServer}, PushButton{Text: "测试 SSH 连接", OnClicked: testConnection},
 				}},
 				Composite{Layout: VBox{Spacing: 4}, Children: []Widget{
 					Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "CSV 路径"}, LineEdit{AssignTo: &csvPath}}},
