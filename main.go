@@ -599,10 +599,10 @@ func main() {
 		}()
 	}
 
-	err = (MainWindow{AssignTo: &mw, Title: "LinuxOps｜Linux 服务器运维控制台", MinSize: Size{Width: 1000, Height: 680}, Size: Size{Width: 1180, Height: 800}, Layout: VBox{Margins: Margins{Left: 18, Top: 14, Right: 18, Bottom: 14}, Spacing: 10}, Children: []Widget{
+	err = (MainWindow{AssignTo: &mw, Title: "LinuxOps｜Linux 服务器运维控制台", MinSize: Size{Width: 900, Height: 600}, Size: Size{Width: 980, Height: 680}, Layout: VBox{Margins: Margins{Left: 18, Top: 14, Right: 18, Bottom: 14}, Spacing: 10}, Children: []Widget{
 		Composite{Layout: HBox{Spacing: 12}, Children: []Widget{Label{Text: "LINUXOPS", Font: Font{PointSize: 22, Bold: true}}, Label{Text: "Linux 服务器批量运维平台  /  Ubuntu 优先适配"}, HSpacer{}, Label{Text: "WINDOWS x64 · GO EDITION"}}},
 		TabWidget{Pages: []TabPage{
-			{Title: "服务器资产", Layout: VBox{Spacing: 8}, Children: []Widget{
+			{Title: "服务器资产", Content: ScrollView{Layout: VBox{Spacing: 8}, Children: []Widget{
 				Label{Text: "服务器清单（本地保存；密码使用 Windows DPAPI 加密）", Font: Font{Bold: true}},
 				Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "关键词"}, LineEdit{AssignTo: &assetKeyword}, Label{Text: "分组（精确匹配）"}, LineEdit{AssignTo: &assetGroup}, PushButton{Text: "筛选 / 刷新", OnClicked: refresh}, PushButton{Text: "清除筛选", OnClicked: func() { assetKeyword.SetText(""); assetGroup.SetText(""); refresh() }}}},
 				TextEdit{AssignTo: &inventory, ReadOnly: true, VScroll: true, Font: Font{Family: "Consolas", PointSize: 10}, MinSize: Size{Height: 220}},
@@ -614,7 +614,7 @@ func main() {
 					Label{Text: "凭据保护"}, Label{Text: "Windows DPAPI（当前用户）"}, PushButton{Text: "载入此 ID", OnClicked: loadServer}, PushButton{Text: "保存新增/编辑", OnClicked: addServer}, PushButton{Text: "启用/停用", OnClicked: toggleServer}, PushButton{Text: "删除此 ID", OnClicked: deleteServer},
 				}},
 				Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "CSV 路径"}, LineEdit{AssignTo: &csvPath}, PushButton{Text: "导入资产 CSV", OnClicked: importServers}, PushButton{Text: "导出资产 CSV", OnClicked: exportServers}}},
-			}},
+			}}},
 			{Title: "批量 SSH", Layout: VBox{Spacing: 8}, Children: []Widget{
 				Label{Text: "必须明确填写服务器资产 ID（多个用英文逗号分隔）；不再默认对全部服务器执行。并发 5 · 单台连接超时 15 秒"},
 				Composite{Layout: HBox{Spacing: 8}, Children: []Widget{Label{Text: "目标 ID"}, LineEdit{AssignTo: &batchTargets}, Label{Text: "命令"}, LineEdit{AssignTo: &command, Text: "hostname && uptime"}, PushButton{Text: "确认并执行", OnClicked: batchRun}, PushButton{Text: "取消当前任务", OnClicked: cancelBatch}, PushButton{Text: "导出任务报告", OnClicked: exportTasks}}},
