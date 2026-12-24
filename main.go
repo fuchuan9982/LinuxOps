@@ -1,25 +1,31 @@
 //go:build windows
 
-// LinuxOps Go single-executable rebuild.\n// Legacy Java implementation has been removed.
+// LinuxOps Go single-executable rebuild.
+// Legacy Java implementation has been removed.
 
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/fuchuan9982/LinuxOps/internal/batch"
+	"github.com/fuchuan9982/LinuxOps/internal/hosts"
+	"github.com/fuchuan9982/LinuxOps/internal/sshx"
 	"github.com/lxn/walk"
 	. "github.com/lxn/walk/declarative"
-	"golang.org/x/crypto/ssh"
-	"golang.org/x/crypto/ssh/knownhosts"
 )
 
 func main() {
 	var mw *walk.MainWindow
-	var host, port, username, password, command *walk.LineEdit
+	var host, port, username, password *walk.LineEdit
+	var keyPath, keyPassphrase *walk.LineEdit
+	var csvPath, concurrency, command *walk.LineEdit
 	var output *walk.TextEdit
 
 	appendLog := func(s string) {
@@ -27,13 +33,23 @@ func main() {
 			output.AppendText(s + "\r\n")
 		}
 	}
+	logAsync := func(s string) {
+		mw.Synchronize(func() { appendLog(s) })
+	}
+	currentAuth := func() sshx.Auth {
+		return sshx.Auth{
+			Password:      password.Text(),
+			KeyPath:       strings.TrimSpace(keyPath.Text()),
+			KeyPassphrase: keyPassphrase.Text(),
+		}
+	}
 
 	err := (MainWindow{
 		AssignTo: &mw,
-		Title: "LinuxOps - Linux Server Operations",
-		MinSize: Size{Width: 980, Height: 680},
-		Size: Size{Width: 1120, Height: 760},
-		Layout: VBox{Margins: Margins{Left: 16, Top: 16, Right: 16, Bottom: 16}, Spacing: 10},
+		Title:    "LinuxOps - Linux Server Operations",
+		MinSize:  Size{Width: 980, Height: 720},
+		Size:     Size{Width: 1120, Height: 800},
+		Layout:   VBox{Margins: Margins{Left: 16, Top: 16, Right: 16, Bottom: 16}, Spacing: 10},
 		Children: []Widget{
 			Label{Text: "LINUXOPS  /  SERVER OPERATIONS", Font: Font{PointSize: 16, Bold: true}},
 			Label{Text: "批量 SSH · 服务器巡检 · 监控 · 文件传输（逐步开放）"},
@@ -44,6 +60,15 @@ func main() {
 					Label{Text: "端口"}, LineEdit{AssignTo: &port, Text: "22"},
 					Label{Text: "用户名"}, LineEdit{AssignTo: &username, Text: "ubuntu"},
 					Label{Text: "密码（可留空）"}, LineEdit{AssignTo: &password, PasswordMode: true},
+					Label{Text: "私钥文件（可留空）"}, LineEdit{AssignTo: &keyPath, CueBanner: `如 C:\Users\you\.ssh\id_ed25519`},
+					Label{Text: "私钥口令（可留空）"}, LineEdit{AssignTo: &keyPassphrase, PasswordMode: true},
+				},
+			},
+			Composite{
+				Layout: Grid{Columns: 4, Spacing: 8},
+				Children: []Widget{
+					Label{Text: "服务器清单 CSV"}, LineEdit{AssignTo: &csvPath, CueBanner: "hosts.csv（group,name,host,port,user）"},
+					Label{Text: "批量并发数"}, LineEdit{AssignTo: &concurrency, Text: "10"},
 				},
 			},
 			Composite{
@@ -51,38 +76,56 @@ func main() {
 				Children: []Widget{
 					Label{Text: "执行命令", MinSize: Size{Width: 72, Height: 0}},
 					LineEdit{AssignTo: &command, Text: "uname -a"},
-					PushButton{Text: "连接并执行", OnClicked: func() {
+					PushButton{Text: "单机执行", OnClicked: func() {
 						addr := strings.TrimSpace(host.Text())
 						user := strings.TrimSpace(username.Text())
-						pass := password.Text()
 						cmd := command.Text()
-						p := strings.TrimSpace(port.Text())
-						if p == "" { p = "22" }
-						if addr == "" || user == "" || cmd == "" {
-							appendLog("请填写服务器地址、用户名和命令。")
+						p, _ := strconv.Atoi(strings.TrimSpace(port.Text()))
+						auth := currentAuth()
+						appendLog(fmt.Sprintf("\r\n[%s@%s] 正在连接...", user, addr))
+						go func() {
+							out, err := sshx.Run(context.Background(),
+								sshx.Target{Host: addr, Port: p, User: user},
+								auth, cmd, 60*time.Second)
+							if out != "" {
+								logAsync(strings.TrimRight(out, "\r\n"))
+							}
+							if err != nil {
+								logAsync("失败: " + err.Error())
+							}
+							logAsync("---- 执行结束 ----")
+						}()
+					}},
+					PushButton{Text: "批量执行 CSV", OnClicked: func() {
+						cmd := command.Text()
+						auth := currentAuth()
+						conc, _ := strconv.Atoi(strings.TrimSpace(concurrency.Text()))
+						list, err := hosts.LoadFile(strings.TrimSpace(csvPath.Text()))
+						if err != nil {
+							appendLog("读取服务器清单失败: " + err.Error())
 							return
 						}
-						output.AppendText(fmt.Sprintf("\r\n[%s@%s] 正在连接...\r\n", user, addr))
+						appendLog(fmt.Sprintf("\r\n批量执行：共 %d 台，并发 %d，命令: %s", len(list), conc, cmd))
 						go func() {
-							home, homeErr := os.UserHomeDir()
-							if homeErr != nil { mw.Synchronize(func(){ appendLog("无法定位用户目录: "+homeErr.Error()) }); return }
-							knownHosts := filepath.Join(home, ".ssh", "known_hosts")
-							hostKeyCallback, keyErr := knownhosts.New(knownHosts)
-							if keyErr != nil { mw.Synchronize(func(){ appendLog("无法读取 SSH 主机指纹文件 "+knownHosts+"。请先用系统 SSH 连接该服务器并确认指纹。详情: "+keyErr.Error()) }); return }
-							cfg := &ssh.ClientConfig{User:user, Auth:[]ssh.AuthMethod{}, HostKeyCallback:hostKeyCallback, Timeout: 12*time.Second}
-							if pass != "" { cfg.Auth = append(cfg.Auth, ssh.Password(pass)) }
-							client, err := ssh.Dial("tcp", addr+":"+p, cfg)
-							if err != nil { mw.Synchronize(func(){ appendLog("连接失败: "+err.Error()) }); return }
-							defer client.Close()
-							session, err := client.NewSession()
-							if err != nil { mw.Synchronize(func(){ appendLog("创建会话失败: "+err.Error()) }); return }
-							defer session.Close()
-							b, err := session.CombinedOutput(cmd)
-							mw.Synchronize(func(){
-								if err != nil { appendLog("命令执行返回错误: "+err.Error()) }
-								appendLog(string(b))
-								appendLog("---- 执行结束 ----")
-							})
+							results := batch.Run(context.Background(), list, conc,
+								func(ctx context.Context, h hosts.Host) (string, error) {
+									return sshx.Run(ctx, h.Target, auth, cmd, 60*time.Second)
+								},
+								func(r batch.Result) {
+									if r.Err != nil {
+										logAsync(fmt.Sprintf("[%s] 失败（%s）: %s", r.Host.Label(), r.Duration.Round(time.Millisecond), r.Err))
+										if strings.TrimSpace(r.Output) != "" {
+											logAsync(strings.TrimRight(r.Output, "\r\n"))
+										}
+									} else {
+										logAsync(fmt.Sprintf("[%s] 成功（%s）", r.Host.Label(), r.Duration.Round(time.Millisecond)))
+										if strings.TrimSpace(r.Output) != "" {
+											logAsync(strings.TrimRight(r.Output, "\r\n"))
+										}
+									}
+								})
+							ok, failed := batch.Summary(results)
+							logAsync(fmt.Sprintf("---- 批量结束：成功 %d，失败 %d ----", ok, failed))
 						}()
 					}},
 				},
@@ -92,11 +135,14 @@ func main() {
 			Composite{
 				Layout: HBox{Spacing: 8},
 				Children: []Widget{
-					PushButton{Text: "清空日志", OnClicked: func(){ output.SetText("") }},
-					PushButton{Text: "打开数据目录", OnClicked: func(){
+					PushButton{Text: "清空日志", OnClicked: func() { output.SetText("") }},
+					PushButton{Text: "打开数据目录", OnClicked: func() {
 						dir, err := os.UserConfigDir()
-						if err != nil { appendLog(err.Error()); return }
-						appendLog("配置目录: "+dir+"\\LinuxOps")
+						if err != nil {
+							appendLog(err.Error())
+							return
+						}
+						appendLog("配置目录: " + filepath.Join(dir, "LinuxOps"))
 					}},
 					HSpacer{},
 					Label{Text: "Windows 单文件版 · Go"},
@@ -104,7 +150,10 @@ func main() {
 			},
 		},
 	}).Create()
-	if err != nil { walk.MsgBox(nil, "LinuxOps 启动失败", err.Error(), walk.MsgBoxIconError); return }
-	appendLog("LinuxOps 已启动。当前为第一阶段预览：单机 SSH 命令执行；连接会严格校验系统 known_hosts 主机指纹。")
+	if err != nil {
+		walk.MsgBox(nil, "LinuxOps 启动失败", err.Error(), walk.MsgBoxIconError)
+		return
+	}
+	appendLog("LinuxOps 已启动。支持密码与私钥登录、CSV 清单批量执行（有并发上限）；连接严格校验 ~/.ssh/known_hosts 主机指纹。")
 	mw.Run()
 }
