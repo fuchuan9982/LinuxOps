@@ -18,7 +18,9 @@ func TestHistoryKeepsNewestSamples(t *testing.T) {
 		t.Fatalf("unexpected recent history: %#v", got)
 	}
 	got[0].CPUPercent = 99
-	if h.Recent(1)[0].CPUPercent != 5 { t.Fatal("Recent must return an independent copy") }
+	if h.Recent(1)[0].CPUPercent != 5 {
+		t.Fatal("Recent must return an independent copy")
+	}
 }
 
 func TestHistoryConcurrentAccess(t *testing.T) {
@@ -35,5 +37,7 @@ func TestHistoryConcurrentAccess(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if got := len(h.Recent(100)); got != 32 { t.Fatalf("history size = %d, want 32", got) }
+	if got := len(h.Recent(100)); got != 32 {
+		t.Fatalf("history size = %d, want 32", got)
+	}
 }
