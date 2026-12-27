@@ -420,20 +420,26 @@ func TestSSHIntegration(t *testing.T) {
 
 		started := time.Now()
 		timed := (batch.Runner{Concurrency: 1, Timeout: 450 * time.Millisecond}).Execute(
-			context.Background(), []model.Server{target("timeout")}, "sleep 3", nil)
+			context.Background(), []model.Server{target("timeout")}, "sleep 10", nil)
 		if len(timed) != 1 || timed[0].Status != "timeout" {
 			t.Fatalf("timeout result = %+v", timed)
 		}
-		if elapsed := time.Since(started); elapsed > 2500*time.Millisecond {
+		// Allow generous CI scheduling overhead but stay far below the 10s
+		// remote command duration, proving cancellation does not wait for it.
+		if elapsed := time.Since(started); elapsed > 4*time.Second {
 			t.Fatalf("per-host timeout took too long: %s", elapsed)
 		}
 
 		ctx, cancel := context.WithCancel(context.Background())
 		time.AfterFunc(450*time.Millisecond, cancel)
-		cancelled := (batch.Runner{Concurrency: 1, Timeout: 5 * time.Second}).Execute(
-			ctx, []model.Server{target("cancelled")}, "sleep 3", nil)
+		cancelStarted := time.Now()
+		cancelled := (batch.Runner{Concurrency: 1, Timeout: 10 * time.Second}).Execute(
+			ctx, []model.Server{target("cancelled")}, "sleep 10", nil)
 		if len(cancelled) != 1 || cancelled[0].Status != "cancelled" {
 			t.Fatalf("cancelled result = %+v", cancelled)
+		}
+		if elapsed := time.Since(cancelStarted); elapsed > 4*time.Second {
+			t.Fatalf("batch cancellation took too long: %s", elapsed)
 		}
 	})
 

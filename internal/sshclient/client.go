@@ -154,8 +154,26 @@ func (c *Client) RunContext(ctx context.Context, cmd string) (string, int, error
 	var output lockedBuffer
 	s.Stdout = &output
 	s.Stderr = &output
-	if err = s.Start(cmd); err != nil {
+	// Cancellation must also unblock session setup / exec request if the
+	// server is slow to answer, not only the Wait phase below.
+	stopStart := context.AfterFunc(ctx, func() {
+		_ = s.Close()
+		// Some servers can leave the exec request unanswered; closing the
+		// transport guarantees Start and Wait unblock promptly.
+		_ = c.Close()
+	})
+	err = s.Start(cmd)
+	stopped := stopStart()
+	if err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return output.String(), -1, ctxErr
+		}
 		return output.String(), -1, err
+	}
+	if !stopped {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return output.String(), -1, ctxErr
+		}
 	}
 	done := make(chan error, 1)
 	go func() { done <- s.Wait() }()
@@ -175,6 +193,7 @@ func (c *Client) RunContext(ctx context.Context, cmd string) (string, int, error
 		// on cancellation, which tears down the underlying connection and
 		// unblocks the Wait goroutine.
 		_ = s.Close()
+		_ = c.Close()
 		return output.String(), -1, ctx.Err()
 	}
 }
