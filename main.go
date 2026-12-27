@@ -1130,7 +1130,7 @@ func main() {
 					ScrollView{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{
 						Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "服务器资产表（点击行载入；复选框批量选择；凭据用 DPAPI 加密）", Font: Font{Bold: true}},
 						Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 6}, Children: []Widget{
-							Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "关键词"}, LineEdit{AssignTo: &assetKeyword, MinSize: Size{Width: 120}}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "分组"}, LineEdit{AssignTo: &assetGroup, MinSize: Size{Width: 120}},
+							Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "关键词"}, LineEdit{AssignTo: &assetKeyword, MinSize: Size{Width: 100}}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "分组"}, LineEdit{AssignTo: &assetGroup, MinSize: Size{Width: 100}},
 							PushButton{Text: "筛选", OnClicked: refresh}, PushButton{Text: "清除", OnClicked: func() { assetKeyword.SetText(""); assetGroup.SetText(""); refresh() }},
 						}},
 						Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 6}, Children: []Widget{
@@ -1140,7 +1140,7 @@ func main() {
 						TableView{AssignTo: &assetTable, Model: assetModel, CheckBoxes: true, MultiSelection: true, AlternatingRowBG: true, LastColumnStretched: true, ColumnsSizable: true, ColumnsOrderable: true, MinSize: Size{Height: 210}, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, Columns: assetTableColumns(), OnCurrentIndexChanged: loadSelectedServer},
 						Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "添加 / 编辑服务器（点击行载入；凭据留空保持，勾选清除）", Font: Font{Bold: true}},
 						Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: Grid{Columns: 4, Spacing: 6}, Children: []Widget{
-							Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "资产 ID（留空新增）"}, LineEdit{AssignTo: &editID, MinSize: Size{Width: 70}}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "名称"}, LineEdit{AssignTo: &name, MinSize: Size{Width: 70}},
+							Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "资产 ID"}, LineEdit{AssignTo: &editID, MinSize: Size{Width: 70}}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "名称"}, LineEdit{AssignTo: &name, MinSize: Size{Width: 70}},
 							Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "地址/IP"}, LineEdit{AssignTo: &address, MinSize: Size{Width: 70}}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "SSH 端口"}, LineEdit{AssignTo: &port, Text: "22", MinSize: Size{Width: 70}},
 							Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "登录用户"}, LineEdit{AssignTo: &username, Text: "ubuntu", MinSize: Size{Width: 70}}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "私钥路径"}, LineEdit{AssignTo: &keyPath, MinSize: Size{Width: 70}},
 							Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "分组"}, LineEdit{AssignTo: &group, MinSize: Size{Width: 70}}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "凭据状态"}, Label{AssignTo: &credentialStatus, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "未选择资产"},
@@ -1148,7 +1148,7 @@ func main() {
 							CheckBox{AssignTo: &clearPassword, Text: "保存时清除密码"}, CheckBox{AssignTo: &clearPassphrase, Text: "保存时清除私钥口令"},
 						}},
 						Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 4}, Children: []Widget{
-							Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "CSV 路径"}, LineEdit{AssignTo: &csvPath, MinSize: Size{Width: 100}}}},
+							Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "CSV 路径"}, LineEdit{AssignTo: &csvPath, MinSize: Size{Width: 80}}}},
 							Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{PushButton{Text: "导入 CSV（自动识别格式并预览）", OnClicked: importServers}, PushButton{Text: "导出资产 CSV", OnClicked: exportServers}, PushButton{Text: "生成 CSV 模板", OnClicked: exportTemplates}}},
 							Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "自动识别资产 CSV 与主机清单 CSV；不读取或导出凭据。"},
 						}},
