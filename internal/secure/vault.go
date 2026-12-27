@@ -30,7 +30,7 @@ func OpenVault(path string) (*Vault, error) {
 }
 
 func validCredentialID(id string) bool {
-	return id != "" && len(id) <= 128 && strings.TrimSpace(id) == id && !strings.ContainsAny(id, "\\\\\\x00")
+	return id != "" && len(id) <= 128 && strings.TrimSpace(id) == id && !strings.ContainsAny(id, "\\\x00")
 }
 
 func (v *Vault) read() (vaultFile, error) {
@@ -110,6 +110,20 @@ func (v *Vault) Get(id string) (string, error) {
 		return "", err
 	}
 	return string(plain), nil
+}
+
+func (v *Vault) Has(id string) (bool, error) {
+	if !validCredentialID(id) {
+		return false, errors.New("凭据 ID 无效")
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	f, err := v.read()
+	if err != nil {
+		return false, err
+	}
+	_, ok := f.Items[id]
+	return ok, nil
 }
 
 func (v *Vault) Delete(id string) error {

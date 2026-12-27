@@ -64,3 +64,73 @@ func TestExportCSVDoesNotExportPassword(t *testing.T) {
 		t.Fatalf("secret leaked in CSV: %s", b)
 	}
 }
+func TestImportAutoCSVHostsFormat(t *testing.T) {
+	p := writeCSV(t, "group,name,host,port,user\nUbuntu生产,web-01,192.0.2.10,22,ubuntu\nRocky,db-01,192.0.2.20,,rocky\n")
+	result, err := ImportAutoCSV(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Format != FormatHosts {
+		t.Fatalf("format = %q, want hosts", result.Format)
+	}
+	if len(result.Servers) != 2 {
+		t.Fatalf("got %d servers", len(result.Servers))
+	}
+	if result.Servers[0].ID != "csv-web-01-192.0.2.10" || result.Servers[0].Port != 22 || result.Servers[0].Username != "ubuntu" {
+		t.Fatalf("unexpected server: %+v", result.Servers[0])
+	}
+	if result.Servers[1].Port != 22 || result.Servers[1].Name != "db-01" {
+		t.Fatalf("unexpected default: %+v", result.Servers[1])
+	}
+}
+
+func TestImportAutoCSVAssetFormatAndBOM(t *testing.T) {
+	p := writeCSV(t, "\ufeffid,name,address,username,port\ns1,Host,192.0.2.1,root,2222\n")
+	result, err := ImportAutoCSV(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Format != FormatAsset || len(result.Servers) != 1 || result.Servers[0].Port != 2222 {
+		t.Fatalf("unexpected result: %+v", result)
+	}
+}
+
+func TestImportAutoCSVRejectsSensitiveAndUnknown(t *testing.T) {
+	if _, err := ImportAutoCSV(writeCSV(t, "host,user,password\n192.0.2.1,root,secret\n")); err == nil || !strings.Contains(err.Error(), "敏感列") {
+		t.Fatalf("expected sensitive rejection, got %v", err)
+	}
+	if _, err := ImportAutoCSV(writeCSV(t, "foo,bar\n1,2\n")); err == nil || !strings.Contains(err.Error(), "无法识别") {
+		t.Fatalf("expected unknown format error, got %v", err)
+	}
+}
+
+func TestImportAutoCSVWarnsDuplicateAddressesAndUniqueIDs(t *testing.T) {
+	p := writeCSV(t, "group,name,host,user\ng,a,192.0.2.1,root\ng,b,192.0.2.1,root\ng,a,10.0.0.1,root\n")
+	result, err := ImportAutoCSV(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Warnings) == 0 {
+		t.Fatal("expected duplicate address warning")
+	}
+	ids := map[string]bool{}
+	for _, s := range result.Servers {
+		if ids[s.ID] {
+			t.Fatalf("duplicate generated ID %q", s.ID)
+		}
+		ids[s.ID] = true
+	}
+}
+
+func TestWriteCSVTemplatesCanBeAutoImported(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "templates")
+	files, err := WriteCSVTemplates(dir)
+	if err != nil || len(files) != 2 {
+		t.Fatalf("files=%v err=%v", files, err)
+	}
+	for _, f := range files {
+		if _, err := ImportAutoCSV(f); err != nil {
+			t.Fatalf("template %s not importable: %v", f, err)
+		}
+	}
+}

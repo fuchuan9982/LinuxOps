@@ -1,0 +1,105 @@
+name: GitHub Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Verify formatting
+        run: |
+          test -z "$(gofmt -l .)"
+      - name: Run race detector and static analysis
+        run: |
+          go test -race ./...
+          go vet ./...
+      - name: Install OpenSSH server
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openssh-server
+      - name: Run real SSH/SFTP integration tests
+        run: go test -race -tags=integration ./internal/integration -v -count=1
+
+  build-release:
+    needs: verify
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Run Go tests
+        run: go test ./...
+      - name: Embed Windows common-controls manifest
+        shell: pwsh
+        run: |
+          go install github.com/akavel/rsrc@v0.10.2
+          $rsrc = "$(go env GOPATH)\\bin\\rsrc.exe"
+          if (!(Test-Path $rsrc)) { throw "rsrc.exe was not installed at $rsrc" }
+          & $rsrc -manifest app.manifest -arch amd64 -o rsrc_windows_amd64.syso
+          if (!(Test-Path "rsrc_windows_amd64.syso")) { throw "Windows manifest resource was not generated" }
+      - name: Build versioned Windows GUI executable
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          if (!$tag.StartsWith("v")) { throw "Release tag must start with v: $tag" }
+          $version = $tag.TrimStart("v")
+          $commit = $env:GITHUB_SHA.Substring(0, 7)
+          $buildDate = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $ldflags = "-s -w -H windowsgui -X github.com/fuchuan9982/LinuxOps/internal/version.Version=$version -X github.com/fuchuan9982/LinuxOps/internal/version.Commit=$commit -X github.com/fuchuan9982/LinuxOps/internal/version.BuildDate=$buildDate"
+          go build -trimpath -ldflags "$ldflags" -o dist/LinuxOps.exe .
+          $hash = (Get-FileHash "dist/LinuxOps.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  LinuxOps.exe" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+          Write-Host "Built LinuxOps $version ($commit) SHA256=$hash"
+      - name: Launch release smoke test
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist/LinuxOps.exe" -PassThru
+          Start-Sleep -Seconds 8
+          $p.Refresh()
+          if ($p.HasExited) { throw "Release EXE exited during startup smoke test (exit code: $($p.ExitCode))" }
+          if ($p.MainWindowHandle -eq [IntPtr]::Zero) { throw "Release EXE did not create a main window" }
+          Write-Host "Release EXE remained running with a main window for 8 seconds (PID: $($p.Id))"
+          Stop-Process -Id $p.Id -Force
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LinuxOps-Release-Windows-x64
+          path: |
+            dist/LinuxOps.exe
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          $tag = $env:RELEASE_TAG
+          $repo = $env:GITHUB_REPOSITORY
+          gh release view $tag --repo $repo *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag dist/LinuxOps.exe dist/SHA256SUMS.txt --repo $repo --clobber
+          } else {
+            gh release create $tag dist/LinuxOps.exe dist/SHA256SUMS.txt --repo $repo --title "LinuxOps $tag" --generate-notes --latest
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Failed to publish GitHub Release $tag" }

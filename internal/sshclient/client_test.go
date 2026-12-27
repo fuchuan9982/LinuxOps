@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/pem"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -45,19 +46,6 @@ func writeEncryptedKey(t *testing.T, passphrase string) string {
 	return path
 }
 
-func TestExpandHome(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	got, err := expandHome("~/.ssh/id_ed25519")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := filepath.Join(home, ".ssh", "id_ed25519"); got != want {
-		t.Fatalf("expandHome = %q, want %q", got, want)
-	}
-}
-
 func TestDialParsesEncryptedPrivateKeyWithPassphrase(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -80,5 +68,45 @@ func TestDialParsesEncryptedPrivateKeyWithPassphrase(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "解析私钥失败") {
 		t.Fatalf("passphrase should parse key, got %v", err)
+	}
+}
+
+func TestDialContextCancelsDuringSSHHandshake(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	if err := os.MkdirAll(filepath.Join(home, ".ssh"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".ssh", "known_hosts"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	accepted := make(chan net.Conn, 1)
+	go func() {
+		conn, err := ln.Accept()
+		if err == nil {
+			accepted <- conn
+		}
+	}()
+	port := ln.Addr().(*net.TCPAddr).Port
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(100*time.Millisecond, cancel)
+	started := time.Now()
+	_, err = DialContext(ctx, model.Server{Address: "127.0.0.1", Port: port, Username: "ubuntu", Password: "x"}, "", 5*time.Second)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("DialContext error = %v, want context.Canceled", err)
+	}
+	if elapsed := time.Since(started); elapsed > 2*time.Second {
+		t.Fatalf("handshake cancellation took %s", elapsed)
+	}
+	select {
+	case conn := <-accepted:
+		_ = conn.Close()
+	default:
 	}
 }

@@ -11,11 +11,11 @@ import (
 )
 
 type BatchResult struct {
-	Server model.Server
-	Status string
-	Output string
-	Error string
-	StartedAt time.Time
+	Server     model.Server
+	Status     string
+	Output     string
+	Error      string
+	StartedAt  time.Time
 	FinishedAt time.Time
 }
 
@@ -23,9 +23,15 @@ type BatchResult struct {
 // Results preserve input order; each host receives its own timeout.
 func RunBatch(ctx context.Context, servers []model.Server, concurrency int, hostTimeout time.Duration, run func(context.Context, model.Server) (string, error)) []BatchResult {
 	results := make([]BatchResult, len(servers))
-	if concurrency < 1 { concurrency = 1 }
-	if concurrency > 64 { concurrency = 64 }
-	if hostTimeout <= 0 { hostTimeout = 30 * time.Second }
+	if concurrency < 1 {
+		concurrency = 1
+	}
+	if concurrency > 64 {
+		concurrency = 64
+	}
+	if hostTimeout <= 0 {
+		hostTimeout = 30 * time.Second
+	}
 	jobs := make(chan int)
 	var wg sync.WaitGroup
 	for w := 0; w < concurrency; w++ {
@@ -34,7 +40,7 @@ func RunBatch(ctx context.Context, servers []model.Server, concurrency int, host
 			defer wg.Done()
 			for i := range jobs {
 				s := servers[i]
-				res := BatchResult{Server:s, Status:"running", StartedAt:time.Now()}
+				res := BatchResult{Server: s, Status: "running", StartedAt: time.Now()}
 				if !s.Enabled {
 					res.Status, res.Error = "skipped", "服务器已停用"
 				} else if err := ctx.Err(); err != nil {
@@ -74,7 +80,7 @@ feed:
 					status, message = "skipped", "服务器已停用"
 				}
 				now := time.Now()
-				results[j] = BatchResult{Server:servers[j], Status:status, Error:message, StartedAt:now, FinishedAt:now}
+				results[j] = BatchResult{Server: servers[j], Status: status, Error: message, StartedAt: now, FinishedAt: now}
 			}
 			break feed
 		}
@@ -85,6 +91,8 @@ feed:
 }
 
 func ValidateBatchPackage(pkg string) error {
-	if !valid(pkg) { return fmt.Errorf("无效软件包名") }
+	if !valid(pkg) {
+		return fmt.Errorf("无效软件包名")
+	}
 	return nil
 }

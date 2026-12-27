@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/fuchuan9982/LinuxOps/internal/model"
+	"github.com/fuchuan9982/LinuxOps/internal/pathutil"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
 )
@@ -35,30 +36,27 @@ func (b *lockedBuffer) String() string {
 	return b.b.String()
 }
 
-func expandHome(path string) (string, error) {
-	path = strings.TrimSpace(path)
-	if path == "~" || strings.HasPrefix(path, "~/") || strings.HasPrefix(path, `~\`) {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", err
-		}
-		if path == "~" {
-			return home, nil
-		}
-		return filepath.Join(home, path[2:]), nil
-	}
-	return path, nil
+// Dial connects to a server using a password and/or private key.
+func Dial(s model.Server, passphrase string, timeout time.Duration) (*Client, error) {
+	return DialContext(context.Background(), s, passphrase, timeout)
 }
 
-func Dial(s model.Server, passphrase string, timeout time.Duration) (*Client, error) {
+// DialContext is Dial with cancellation support for connection establishment.
+func DialContext(ctx context.Context, s model.Server, passphrase string, timeout time.Duration) (*Client, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if timeout <= 0 {
 		timeout = 15 * time.Second
+	}
+	if strings.TrimSpace(s.Address) == "" || strings.TrimSpace(s.Username) == "" {
+		return nil, fmt.Errorf("服务器地址和用户名不能为空")
 	}
 	home, e := os.UserHomeDir()
 	if e != nil {
 		return nil, e
 	}
-	cb, e := knownhosts.New(home + string(os.PathSeparator) + ".ssh" + string(os.PathSeparator) + "known_hosts")
+	cb, e := knownhosts.New(filepath.Join(home, ".ssh", "known_hosts"))
 	if e != nil {
 		return nil, fmt.Errorf("读取 known_hosts 失败：%w", e)
 	}
@@ -67,13 +65,13 @@ func Dial(s model.Server, passphrase string, timeout time.Duration) (*Client, er
 		methods = append(methods, ssh.Password(s.Password))
 	}
 	if strings.TrimSpace(s.KeyPath) != "" {
-		keyPath, e := expandHome(s.KeyPath)
+		keyPath, e := pathutil.ExpandHome(s.KeyPath)
 		if e != nil {
 			return nil, e
 		}
 		b, e := os.ReadFile(keyPath)
 		if e != nil {
-			return nil, e
+			return nil, fmt.Errorf("读取私钥失败：%w", e)
 		}
 		var signer ssh.Signer
 		if passphrase != "" {
@@ -95,12 +93,38 @@ func Dial(s model.Server, passphrase string, timeout time.Duration) (*Client, er
 	}
 	addr := net.JoinHostPort(s.Address, fmt.Sprint(port))
 	cfg := &ssh.ClientConfig{User: s.Username, Auth: methods, HostKeyCallback: cb, Timeout: timeout}
-	c, e := ssh.Dial("tcp", addr, cfg)
+	dialer := net.Dialer{Timeout: timeout}
+	conn, e := dialer.DialContext(ctx, "tcp", addr)
 	if e != nil {
 		return nil, e
 	}
-	return &Client{c}, nil
+	_ = conn.SetDeadline(time.Now().Add(timeout))
+	// Tie the SSH banner/handshake phase to ctx so cancellation cannot wait for
+	// the full dial timeout.
+	stopCancel := context.AfterFunc(ctx, func() {
+		_ = conn.SetDeadline(time.Now())
+		_ = conn.Close()
+	})
+	sshConn, chans, reqs, e := ssh.NewClientConn(conn, addr, cfg)
+	stopped := stopCancel()
+	if e != nil {
+		_ = conn.Close()
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
+		return nil, e
+	}
+	if !stopped {
+		_ = sshConn.Close()
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
+		return nil, fmt.Errorf("SSH 连接已取消")
+	}
+	_ = conn.SetDeadline(time.Time{})
+	return &Client{ssh.NewClient(sshConn, chans, reqs)}, nil
 }
+
 func (c *Client) Run(cmd string) (string, int, error) {
 	s, e := c.NewSession()
 	if e != nil {
@@ -145,8 +169,12 @@ func (c *Client) RunContext(ctx context.Context, cmd string) (string, int, error
 		}
 		return output.String(), -1, err
 	case <-ctx.Done():
+		// Ask the server to close the session channel. Some servers do not
+		// interrupt a running non-PTY child until the transport closes, so do
+		// not block here waiting for Wait(); callers close the Client promptly
+		// on cancellation, which tears down the underlying connection and
+		// unblocks the Wait goroutine.
 		_ = s.Close()
-		<-done
 		return output.String(), -1, ctx.Err()
 	}
 }

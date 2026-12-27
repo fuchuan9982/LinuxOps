@@ -19,7 +19,7 @@ func TestRetryDelay(t *testing.T) {
 	base := 10 * time.Second
 	cases := []struct {
 		failures int
-		want time.Duration
+		want     time.Duration
 	}{
 		{0, 10 * time.Second},
 		{1, 20 * time.Second},

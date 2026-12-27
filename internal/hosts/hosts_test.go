@@ -36,3 +36,25 @@ func TestParseColumnOrderAndErrors(t *testing.T) {
 		t.Fatal("empty host should error")
 	}
 }
+
+func TestParseRejectsSensitiveAndBlankHeaders(t *testing.T) {
+	if _, err := Parse(strings.NewReader("group,host,user,password\ng,10.0.0.1,ubuntu,secret\n")); err == nil || !strings.Contains(err.Error(), "敏感列") {
+		t.Fatalf("expected sensitive column rejection, got %v", err)
+	}
+	if _, err := Parse(strings.NewReader("group,host,user,key-passphrase\ng,10.0.0.1,ubuntu,x\n")); err == nil || !strings.Contains(err.Error(), "敏感列") {
+		t.Fatalf("expected normalized sensitive column rejection, got %v", err)
+	}
+	if _, err := Parse(strings.NewReader("group,,host,user\ng,x,10.0.0.1,ubuntu\n")); err == nil || !strings.Contains(err.Error(), "为空") {
+		t.Fatalf("expected blank header rejection, got %v", err)
+	}
+}
+
+func TestParseStripsUTF8BOMFromFirstHeader(t *testing.T) {
+	list, err := Parse(strings.NewReader("\ufeffhost,user,port\n10.0.0.1,ubuntu,2222\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].Host != "10.0.0.1" || list[0].Port != 2222 {
+		t.Fatalf("unexpected BOM parse result: %+v", list)
+	}
+}

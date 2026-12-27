@@ -7,22 +7,24 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
-	"syscall"
 	"time"
-	"unsafe"
 
+	"github.com/fuchuan9982/LinuxOps/internal/app"
 	"github.com/fuchuan9982/LinuxOps/internal/batch"
+	"github.com/fuchuan9982/LinuxOps/internal/hosts"
 	"github.com/fuchuan9982/LinuxOps/internal/inspection"
 	"github.com/fuchuan9982/LinuxOps/internal/model"
 	"github.com/fuchuan9982/LinuxOps/internal/monitor"
 	"github.com/fuchuan9982/LinuxOps/internal/ops"
 	"github.com/fuchuan9982/LinuxOps/internal/report"
 	"github.com/fuchuan9982/LinuxOps/internal/secure"
-	"github.com/fuchuan9982/LinuxOps/internal/sftp"
+	sftptransfer "github.com/fuchuan9982/LinuxOps/internal/sftp"
 	"github.com/fuchuan9982/LinuxOps/internal/sshclient"
 	"github.com/fuchuan9982/LinuxOps/internal/storage"
+	"github.com/fuchuan9982/LinuxOps/internal/version"
 	"github.com/lxn/walk"
 	. "github.com/lxn/walk/declarative"
 	"github.com/lxn/win"
@@ -59,10 +61,14 @@ func main() {
 			}
 		}
 	}
-	var inventory, taskLog, inspectionOut, monitorOut, transferOut, opsOut *walk.TextEdit
+	var assetTable *walk.TableView
+	var taskLog, inspectionOut, monitorOut, transferOut, opsOut *walk.TextEdit
 	var inspectID, monitorID, monitorInterval, transferID, localPath, remotePath, opsID, packageName, serviceName *walk.LineEdit
 	var name, address, port, username, keyPath, keyPassphrase, group, secret, command *walk.LineEdit
 	var editID, csvPath, batchTargets, assetKeyword, assetGroup *walk.LineEdit
+	var batchCSVPath, batchPassword, batchKeyPath, batchPassphrase, batchConcurrency *walk.LineEdit
+	var clearPassword, clearPassphrase *walk.CheckBox
+	var credentialStatus *walk.Label
 	var status *walk.Label
 	var metricTotal, metricEnabled, metricDisabled, metricSecurity *walk.Label
 	var latestInspection *model.Inspection
@@ -73,6 +79,26 @@ func main() {
 	monitorHistory := monitor.NewHistory(60)
 	var batchCancel context.CancelFunc
 	var shuttingDown atomic.Bool
+	assetModel := newAssetTableModel()
+	updateCredentialStatus := func() {
+		if credentialStatus == nil {
+			return
+		}
+		id := ""
+		if editID != nil {
+			id = strings.TrimSpace(editID.Text())
+		}
+		if id == "" {
+			credentialStatus.SetText("凭据状态：未选择资产")
+			return
+		}
+		state, err := app.CredentialStatus(vault, id)
+		if err != nil {
+			credentialStatus.SetText("凭据状态：读取失败")
+			return
+		}
+		credentialStatus.SetText("凭据状态：" + state.Summary())
+	}
 	syncUI := func(fn func()) {
 		if mw == nil || shuttingDown.Load() {
 			return
@@ -84,38 +110,28 @@ func main() {
 		})
 	}
 	refresh := func() {
-		if inventory == nil {
+		if assetTable == nil || assetModel == nil {
 			return
 		}
 		st := store.Snapshot()
 		keyword := ""
 		groupFilter := ""
 		if assetKeyword != nil {
-			keyword = strings.ToLower(strings.TrimSpace(assetKeyword.Text()))
+			keyword = strings.TrimSpace(assetKeyword.Text())
 		}
 		if assetGroup != nil {
 			groupFilter = strings.TrimSpace(assetGroup.Text())
 		}
-		filtered := make([]model.Server, 0, len(st.Servers))
-		for _, s := range st.Servers {
-			if groupFilter != "" && !strings.EqualFold(strings.TrimSpace(s.Group), groupFilter) {
-				continue
+		filtered := app.FilterServers(st.Servers, keyword, groupFilter)
+		rows := make([]app.AssetRow, 0, len(filtered))
+		for _, s := range filtered {
+			state, err := app.CredentialStatus(vault, s.ID)
+			if err != nil {
+				state = app.CredentialState{}
 			}
-			if keyword != "" && !strings.Contains(strings.ToLower(s.ID+" "+s.Name+" "+s.Address+" "+s.Username+" "+s.Group), keyword) {
-				continue
-			}
-			filtered = append(filtered, s)
+			rows = append(rows, app.AssetRow{Server: s, Credentials: state})
 		}
-		var b strings.Builder
-		fmt.Fprintf(&b, "显示 %d / %d 台服务器\r\n分组筛选：%s\r\n\r\n", len(filtered), len(st.Servers), groupFilter)
-		for i, s := range filtered {
-			state := "启用"
-			if !s.Enabled {
-				state = "停用"
-			}
-			fmt.Fprintf(&b, "%03d  %-18s  ID:%-24s  %s:%d  用户:%s  分组:%s  %s\r\n", i+1, s.Name, s.ID, s.Address, s.Port, s.Username, s.Group, state)
-		}
-		inventory.SetText(b.String())
+		assetModel.SetRows(rows)
 		enabled, disabled := 0, 0
 		for _, server := range st.Servers {
 			if server.Enabled {
@@ -137,78 +153,34 @@ func main() {
 			metricSecurity.SetText("DPAPI / SSH 指纹校验")
 		}
 		if status != nil {
-			status.SetText(fmt.Sprintf("资产 %d 台  |  启用 %d  |  停用 %d  |  配置目录：%s", len(st.Servers), enabled, disabled, root))
+			status.SetText(fmt.Sprintf("资产 %d 台（当前显示 %d）  |  启用 %d  |  停用 %d  |  %s", len(st.Servers), len(filtered), enabled, disabled, version.String()))
 		}
+		updateCredentialStatus()
 	}
 	log := func(s string) {
 		if taskLog != nil {
 			taskLog.AppendText(time.Now().Format("15:04:05") + "  " + s + "\r\n")
 		}
 	}
-	keyPassphraseID := func(id string) string { return id + ":key-passphrase" }
 	loadSecrets := func(target *model.Server) error {
-		if password, err := vault.Get(target.ID); err == nil {
-			target.Password = password
-		} else if !os.IsNotExist(err) {
-			return fmt.Errorf("读取本地密码凭据失败：%w", err)
-		}
-		if passphrase, err := vault.Get(keyPassphraseID(target.ID)); err == nil {
-			target.KeyPassphrase = passphrase
-		} else if !os.IsNotExist(err) {
-			return fmt.Errorf("读取本地私钥口令凭据失败：%w", err)
-		}
-		return nil
+		return app.LoadSecrets(vault, target)
 	}
 	connect := func(id string) (*sshclient.Client, error) {
 		id = strings.TrimSpace(id)
-		var target *model.Server
-		for _, v := range store.Snapshot().Servers {
-			if v.ID == id || v.Name == id || v.Address == id {
-				x := v
-				target = &x
-				break
-			}
-		}
-		if target == nil {
+		target, ok := app.FindServer(store.Snapshot().Servers, id)
+		if !ok {
 			return nil, fmt.Errorf("找不到服务器，请填写资产 ID、名称或 IP")
 		}
 		if !target.Enabled {
 			return nil, fmt.Errorf("该服务器已停用")
 		}
-		if err := loadSecrets(target); err != nil {
+		if err := loadSecrets(&target); err != nil {
 			return nil, err
 		}
-		return sshclient.Dial(*target, target.KeyPassphrase, 15*time.Second)
+		return sshclient.Dial(target, target.KeyPassphrase, 15*time.Second)
 	}
 	resolveOpsTargets := func(raw string) ([]model.Server, error) {
-		all := store.Snapshot().Servers
-		servers := make([]model.Server, 0)
-		seen := map[string]bool{}
-		for _, token := range strings.Split(raw, ",") {
-			token = strings.TrimSpace(token)
-			if token == "" || seen[token] {
-				continue
-			}
-			seen[token] = true
-			found := false
-			for _, server := range all {
-				if server.ID == token || server.Name == token || server.Address == token {
-					if !server.Enabled {
-						return nil, fmt.Errorf("服务器已停用：%s", token)
-					}
-					servers = append(servers, server)
-					found = true
-					break
-				}
-			}
-			if !found {
-				return nil, fmt.Errorf("找不到服务器：%s", token)
-			}
-		}
-		if len(servers) == 0 {
-			return nil, fmt.Errorf("请填写至少一个目标服务器")
-		}
-		return servers, nil
+		return app.ResolveTargets(raw, store.Snapshot().Servers, app.TargetOptions{MatchName: true, MatchAddress: true})
 	}
 	batchOps := func(rebooting bool) {
 		if opsBatchCancel != nil {
@@ -291,7 +263,7 @@ func main() {
 					walk.MsgBox(mw, "SSH 测试失败", secure.Redact(e.Error()), walk.MsgBoxIconError)
 					return
 				}
-				walk.MsgBox(mw, "SSH 连接成功", fmt.Sprintf("目标：%s\\r\\n退出码：%d\\r\\n\\r\\n%s", id, code, secure.Redact(strings.TrimSpace(out))), walk.MsgBoxIconInformation)
+				walk.MsgBox(mw, "SSH 连接成功", fmt.Sprintf("目标：%s\r\n退出码：%d\r\n\r\n%s", id, code, secure.Redact(strings.TrimSpace(out))), walk.MsgBoxIconInformation)
 			})
 		}()
 	}
@@ -305,29 +277,9 @@ func main() {
 			walk.MsgBox(mw, "缺少目标", "请填写服务器资产 ID、名称或 IP；多个目标用英文逗号分隔。", walk.MsgBoxIconWarning)
 			return
 		}
-		all := store.Snapshot().Servers
-		servers := make([]model.Server, 0)
-		seen := map[string]bool{}
-		for _, token := range strings.Split(raw, ",") {
-			token = strings.TrimSpace(token)
-			if token == "" || seen[token] {
-				continue
-			}
-			seen[token] = true
-			found := false
-			for _, server := range all {
-				if server.ID == token || server.Name == token || server.Address == token {
-					servers = append(servers, server)
-					found = true
-					break
-				}
-			}
-			if !found {
-				walk.MsgBox(mw, "目标不存在", "找不到服务器资产："+token, walk.MsgBoxIconWarning)
-				return
-			}
-		}
-		if len(servers) == 0 {
+		servers, err := app.ResolveTargets(raw, store.Snapshot().Servers, app.TargetOptions{MatchName: true, MatchAddress: true})
+		if err != nil {
+			walk.MsgBox(mw, "目标检查失败", err.Error(), walk.MsgBoxIconWarning)
 			return
 		}
 		if walk.MsgBox(mw, "确认批量巡检", fmt.Sprintf("将对明确指定的 %d 台服务器执行只读巡检，并发 5。", len(servers)), walk.MsgBoxOKCancel|walk.MsgBoxIconInformation) != walk.DlgCmdOK {
@@ -375,13 +327,7 @@ func main() {
 				return
 			}
 			defer c.Close()
-			var target model.Server
-			for _, v := range store.Snapshot().Servers {
-				if v.ID == strings.TrimSpace(id) || v.Name == strings.TrimSpace(id) || v.Address == strings.TrimSpace(id) {
-					target = v
-					break
-				}
-			}
+			target, _ := app.FindServer(store.Snapshot().Servers, id)
 			result, e := inspection.Run(c, target)
 			syncUI(func() {
 				if e != nil {
@@ -398,10 +344,10 @@ func main() {
 			return ""
 		}
 		var b strings.Builder
-		b.WriteString("\\r\\n\\r\\n最近采样记录（最多 10 条，当前会话内保存）\\r\\n")
-		b.WriteString("时间                 CPU     内存    磁盘    Load\\r\\n")
+		b.WriteString("\r\n\r\n最近采样记录（最多 10 条，当前会话内保存）\r\n")
+		b.WriteString("时间                 CPU     内存    磁盘    Load\r\n")
 		for _, item := range items {
-			fmt.Fprintf(&b, "%s  %5.1f%%  %5.1f%%  %5.1f%%  %.2f\\r\\n", item.At.Format("15:04:05"), item.CPUPercent, item.MemoryPercent, item.DiskPercent, item.Load1)
+			fmt.Fprintf(&b, "%s  %5.1f%%  %5.1f%%  %5.1f%%  %.2f\r\n", item.At.Format("15:04:05"), item.CPUPercent, item.MemoryPercent, item.DiskPercent, item.Load1)
 		}
 		return b.String()
 	}
@@ -439,29 +385,9 @@ func main() {
 			walk.MsgBox(mw, "缺少目标", "请填写服务器 ID、名称或 IP；多个目标用英文逗号分隔。", walk.MsgBoxIconWarning)
 			return
 		}
-		all := store.Snapshot().Servers
-		servers := make([]model.Server, 0)
-		seen := map[string]bool{}
-		for _, token := range strings.Split(raw, ",") {
-			token = strings.TrimSpace(token)
-			if token == "" || seen[token] {
-				continue
-			}
-			seen[token] = true
-			found := false
-			for _, server := range all {
-				if server.ID == token || server.Name == token || server.Address == token {
-					servers = append(servers, server)
-					found = true
-					break
-				}
-			}
-			if !found {
-				walk.MsgBox(mw, "目标不存在", "找不到服务器资产："+token, walk.MsgBoxIconWarning)
-				return
-			}
-		}
-		if len(servers) == 0 {
+		servers, err := app.ResolveTargets(raw, store.Snapshot().Servers, app.TargetOptions{MatchName: true, MatchAddress: true, Max: 500})
+		if err != nil {
+			walk.MsgBox(mw, "目标检查失败", err.Error(), walk.MsgBoxIconWarning)
 			return
 		}
 		if len(servers) > 500 {
@@ -470,7 +396,7 @@ func main() {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		overviewCancel = cancel
-		monitorOut.SetText(fmt.Sprintf("批量监控采样中：%d 台目标，并发上限 5；单台超时 12 秒。\\r\\n", len(servers)))
+		monitorOut.SetText(fmt.Sprintf("批量监控采样中：%d 台目标，并发上限 5；单台超时 12 秒。\r\n", len(servers)))
 		go func() {
 			results := monitor.Collect(ctx, servers, 5, func(parent context.Context, server model.Server) (model.Metric, error) {
 				c, err := connect(server.ID)
@@ -484,19 +410,19 @@ func main() {
 			})
 			var out strings.Builder
 			ok, failed := 0, 0
-			fmt.Fprintf(&out, "批量监控采样完成：目标 %d 台\\r\\n", len(results))
-			fmt.Fprintf(&out, "%-20s %-22s %-9s %-8s %-8s %-8s %-8s %s\\r\\n", "服务器", "地址", "状态", "CPU", "内存", "Swap", "磁盘", "Load")
+			fmt.Fprintf(&out, "批量监控采样完成：目标 %d 台\r\n", len(results))
+			fmt.Fprintf(&out, "%-20s %-22s %-9s %-8s %-8s %-8s %-8s %s\r\n", "服务器", "地址", "状态", "CPU", "内存", "Swap", "磁盘", "Load")
 			for _, result := range results {
 				if result.Err != nil {
 					failed++
-					fmt.Fprintf(&out, "%-20s %-22s %-9s %s\\r\\n", result.Server.Name, result.Server.Address, "离线/失败", secure.Redact(result.Err.Error()))
+					fmt.Fprintf(&out, "%-20s %-22s %-9s %s\r\n", result.Server.Name, result.Server.Address, "离线/失败", secure.Redact(result.Err.Error()))
 					continue
 				}
 				ok++
 				m := result.Metric
-				fmt.Fprintf(&out, "%-20s %-22s %-9s %-7.1f%% %-7.1f%% %-7.1f%% %-7.1f%% %.2f\\r\\n", result.Server.Name, result.Server.Address, "在线", m.CPUPercent, m.MemoryPercent, m.SwapPercent, m.DiskPercent, m.Load1)
+				fmt.Fprintf(&out, "%-20s %-22s %-9s %-7.1f%% %-7.1f%% %-7.1f%% %-7.1f%% %.2f\r\n", result.Server.Name, result.Server.Address, "在线", m.CPUPercent, m.MemoryPercent, m.SwapPercent, m.DiskPercent, m.Load1)
 			}
-			fmt.Fprintf(&out, "\\r\\n汇总：在线 %d 台，失败/停用 %d 台；采样时间：%s", ok, failed, time.Now().Format("2006-01-02 15:04:05"))
+			fmt.Fprintf(&out, "\r\n汇总：在线 %d 台，失败/停用 %d 台；采样时间：%s", ok, failed, time.Now().Format("2006-01-02 15:04:05"))
 			cancel()
 			syncUI(func() {
 				overviewCancel = nil
@@ -507,7 +433,7 @@ func main() {
 	stopOverview := func() {
 		if overviewCancel != nil {
 			overviewCancel()
-			monitorOut.AppendText("\\r\\n已请求停止批量监控采样。")
+			monitorOut.AppendText("\r\n已请求停止批量监控采样。")
 		}
 	}
 	startMonitor := func() {
@@ -520,12 +446,10 @@ func main() {
 			walk.MsgBox(mw, "缺少目标", "请填写服务器资产 ID、名称或 IP。", walk.MsgBoxIconWarning)
 			return
 		}
-		seconds := 10
-		if strings.TrimSpace(monitorInterval.Text()) != "" {
-			if _, e := fmt.Sscanf(monitorInterval.Text(), "%d", &seconds); e != nil || seconds < 5 || seconds > 300 {
-				walk.MsgBox(mw, "采样间隔无效", "自动采样间隔必须为 5–300 秒。", walk.MsgBoxIconWarning)
-				return
-			}
+		seconds, e := app.ParseMonitorInterval(monitorInterval.Text())
+		if e != nil {
+			walk.MsgBox(mw, "采样间隔无效", e.Error(), walk.MsgBoxIconWarning)
+			return
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		monitorCancel = cancel
@@ -537,7 +461,7 @@ func main() {
 			for {
 				select {
 				case <-ctx.Done():
-					syncUI(func() { monitorCancel = nil; monitorOut.AppendText("\\r\\n自动监控已停止。") })
+					syncUI(func() { monitorCancel = nil; monitorOut.AppendText("\r\n自动监控已停止。") })
 					return
 				case <-timer.C:
 				}
@@ -551,7 +475,7 @@ func main() {
 					if e == nil {
 						failures = 0
 						monitorHistory.Add(m)
-						msg := fmt.Sprintf("采样时间：%s\\r\\nCPU：%.1f%%\\r\\n内存：%.1f%%\\r\\nSwap：%.1f%%\\r\\n根分区：%.1f%%\\r\\nLoad 1m：%.2f\\r\\n运行时间：%s 秒\\r\\n网络累计接收：%d bytes\\r\\n网络累计发送：%d bytes\\r\\n\\r\\n正常轮询间隔：%d 秒", m.At.Format("2006-01-02 15:04:05"), m.CPUPercent, m.MemoryPercent, m.SwapPercent, m.DiskPercent, m.Load1, m.Uptime, m.RXBytes, m.TXBytes, seconds) + formatMonitorHistory()
+						msg := fmt.Sprintf("采样时间：%s\r\nCPU：%.1f%%\r\n内存：%.1f%%\r\nSwap：%.1f%%\r\n根分区：%.1f%%\r\nLoad 1m：%.2f\r\n运行时间：%s 秒\r\n网络累计接收：%d bytes\r\n网络累计发送：%d bytes\r\n\r\n正常轮询间隔：%d 秒", m.At.Format("2006-01-02 15:04:05"), m.CPUPercent, m.MemoryPercent, m.SwapPercent, m.DiskPercent, m.Load1, m.Uptime, m.RXBytes, m.TXBytes, seconds) + formatMonitorHistory()
 						if ctx.Err() == nil {
 							syncUI(func() {
 								if ctx.Err() == nil {
@@ -566,7 +490,7 @@ func main() {
 						delay := monitor.RetryDelay(time.Duration(seconds)*time.Second, failCount)
 						syncUI(func() {
 							if ctx.Err() == nil {
-								monitorOut.SetText(fmt.Sprintf("采样失败：%s\\r\\n连续失败：%d 次\\r\\n下次重试：%s", errText, failCount, delay))
+								monitorOut.SetText(fmt.Sprintf("采样失败：%s\r\n连续失败：%d 次\r\n下次重试：%s", errText, failCount, delay))
 							}
 						})
 					}
@@ -577,7 +501,7 @@ func main() {
 					delay := monitor.RetryDelay(time.Duration(seconds)*time.Second, failCount)
 					syncUI(func() {
 						if ctx.Err() == nil {
-							monitorOut.SetText(fmt.Sprintf("连接失败：%s\\r\\n连续失败：%d 次\\r\\n下次重试：%s", errText, failCount, delay))
+							monitorOut.SetText(fmt.Sprintf("连接失败：%s\r\n连续失败：%d 次\r\n下次重试：%s", errText, failCount, delay))
 						}
 					})
 				}
@@ -745,64 +669,11 @@ func main() {
 			walk.MsgBox(mw, "导出完成", "HTML 巡检报告已保存："+path, walk.MsgBoxIconInformation)
 		}
 	}
-	addServer := func() {
-		p := 22
-		if strings.TrimSpace(port.Text()) != "" {
-			if _, e := fmt.Sscanf(port.Text(), "%d", &p); e != nil || p < 1 || p > 65535 {
-				walk.MsgBox(mw, "输入错误", "SSH 端口必须为 1–65535", walk.MsgBoxIconWarning)
-				return
-			}
-		}
-		id := strings.TrimSpace(editID.Text())
-		if id == "" {
-			id = fmt.Sprintf("srv-%d", time.Now().UnixNano())
-		}
-		enabled := true
-		for _, existing := range store.Snapshot().Servers {
-			if existing.ID == id {
-				enabled = existing.Enabled
-				break
-			}
-		}
-		s := model.Server{ID: id, Name: strings.TrimSpace(name.Text()), Address: strings.TrimSpace(address.Text()), Username: strings.TrimSpace(username.Text()), Port: p, KeyPath: strings.TrimSpace(keyPath.Text()), Group: strings.TrimSpace(group.Text()), Enabled: enabled}
-		if s.Name == "" || s.Address == "" || s.Username == "" {
-			walk.MsgBox(mw, "输入错误", "名称、地址和用户名不能为空", walk.MsgBoxIconWarning)
-			return
-		}
-		if strings.TrimSpace(secret.Text()) != "" {
-			if e := vault.Set(s.ID, secret.Text()); e != nil {
-				walk.MsgBox(mw, "凭据保存失败", e.Error(), walk.MsgBoxIconError)
-				return
-			}
-		}
-		if strings.TrimSpace(keyPassphrase.Text()) != "" {
-			if e := vault.Set(keyPassphraseID(s.ID), keyPassphrase.Text()); e != nil {
-				walk.MsgBox(mw, "私钥口令保存失败", e.Error(), walk.MsgBoxIconError)
-				return
-			}
-		}
-		store.UpsertServer(s)
-		secret.SetText("")
-		keyPassphrase.SetText("")
-		editID.SetText("")
-		name.SetText("")
-		address.SetText("")
-		keyPath.SetText("")
-		if e := store.Save(); e != nil {
-			log("保存资产失败：" + e.Error())
-		} else {
-			log("已添加服务器：" + s.Name)
-			refresh()
-		}
-	}
-	loadServer := func() {
-		id := strings.TrimSpace(editID.Text())
-		if id == "" {
-			walk.MsgBox(mw, "提示", "请先填写服务器资产 ID", walk.MsgBoxIconWarning)
-			return
-		}
+	loadServerByID := func(id string) bool {
+		id = strings.TrimSpace(id)
 		for _, v := range store.Snapshot().Servers {
 			if v.ID == id {
+				editID.SetText(v.ID)
 				name.SetText(v.Name)
 				address.SetText(v.Address)
 				port.SetText(fmt.Sprint(v.Port))
@@ -811,16 +682,85 @@ func main() {
 				group.SetText(v.Group)
 				secret.SetText("")
 				keyPassphrase.SetText("")
+				clearPassword.SetChecked(false)
+				clearPassphrase.SetChecked(false)
+				updateCredentialStatus()
 				log("已载入资产编辑表单：" + id + "（密码与私钥口令不会回显）")
-				return
+				return true
 			}
 		}
-		walk.MsgBox(mw, "未找到", "没有这个资产 ID", walk.MsgBoxIconWarning)
+		return false
+	}
+	loadSelectedServer := func() {
+		if assetTable == nil || assetModel == nil {
+			return
+		}
+		idx := assetTable.CurrentIndex()
+		// Programmatic row resets (filter/sort/refresh) temporarily clear the
+		// current index; only load when a real row is selected.
+		if idx < 0 || idx >= len(assetModel.rows) {
+			return
+		}
+		loadServerByID(assetModel.rows[idx].Server.ID)
+	}
+	addServer := func() {
+		id := strings.TrimSpace(editID.Text())
+		if id == "" {
+			id = fmt.Sprintf("srv-%d", time.Now().UnixNano())
+		}
+		var existing *model.Server
+		for _, v := range store.Snapshot().Servers {
+			if v.ID == id {
+				x := v
+				existing = &x
+				break
+			}
+		}
+		s, e := app.BuildServer(app.ServerInput{ID: id, Name: name.Text(), Address: address.Text(), Username: username.Text(), PortText: port.Text(), KeyPath: keyPath.Text(), Group: group.Text()}, existing)
+		if e != nil {
+			walk.MsgBox(mw, "输入错误", e.Error(), walk.MsgBoxIconWarning)
+			return
+		}
+		changes := app.CredentialChanges{
+			Password:           secret.Text(),
+			KeyPassphrase:      keyPassphrase.Text(),
+			ClearPassword:      clearPassword.Checked(),
+			ClearKeyPassphrase: clearPassphrase.Checked(),
+		}
+		if e = app.ApplyCredentials(vault, s.ID, changes); e != nil {
+			walk.MsgBox(mw, "凭据保存失败", e.Error(), walk.MsgBoxIconError)
+			return
+		}
+		store.UpsertServer(s)
+		secret.SetText("")
+		keyPassphrase.SetText("")
+		clearPassword.SetChecked(false)
+		clearPassphrase.SetChecked(false)
+		editID.SetText("")
+		name.SetText("")
+		address.SetText("")
+		keyPath.SetText("")
+		if e = store.Save(); e != nil {
+			log("保存资产失败：" + e.Error())
+		} else {
+			log("已保存服务器：" + s.Name + "（ID: " + s.ID + "）")
+			refresh()
+		}
+	}
+	loadServer := func() {
+		id := strings.TrimSpace(editID.Text())
+		if id == "" {
+			walk.MsgBox(mw, "提示", "请先填写或从表格选择服务器资产 ID", walk.MsgBoxIconWarning)
+			return
+		}
+		if !loadServerByID(id) {
+			walk.MsgBox(mw, "未找到", "没有这个资产 ID", walk.MsgBoxIconWarning)
+		}
 	}
 	deleteServer := func() {
 		id := strings.TrimSpace(editID.Text())
 		if id == "" {
-			walk.MsgBox(mw, "提示", "请在编辑/删除 ID 中填写服务器资产 ID", walk.MsgBoxIconWarning)
+			walk.MsgBox(mw, "提示", "请先填写或选择要删除的服务器资产 ID", walk.MsgBoxIconWarning)
 			return
 		}
 		if walk.MsgBox(mw, "确认删除", "删除资产记录及对应的本地加密凭据："+id+"？此操作不可撤销。", walk.MsgBoxOKCancel|walk.MsgBoxIconWarning) != walk.DlgCmdOK {
@@ -842,20 +782,21 @@ func main() {
 			walk.MsgBox(mw, "删除失败", e.Error(), walk.MsgBoxIconError)
 			return
 		}
-		if e := vault.Delete(id); e != nil && !os.IsNotExist(e) {
+		if e := app.DeleteCredentials(vault, id); e != nil {
 			log("资产已删除，但清理凭据失败：" + e.Error())
 		}
-		if e := vault.Delete(keyPassphraseID(id)); e != nil && !os.IsNotExist(e) {
-			log("资产已删除，但清理私钥口令失败：" + e.Error())
-		}
 		editID.SetText("")
+		secret.SetText("")
+		keyPassphrase.SetText("")
+		clearPassword.SetChecked(false)
+		clearPassphrase.SetChecked(false)
 		refresh()
 		log("已删除资产及其本地凭据：" + id)
 	}
 	toggleServer := func() {
 		id := strings.TrimSpace(editID.Text())
 		if id == "" {
-			walk.MsgBox(mw, "提示", "请先填写服务器资产 ID", walk.MsgBoxIconWarning)
+			walk.MsgBox(mw, "提示", "请先填写或选择服务器资产 ID", walk.MsgBoxIconWarning)
 			return
 		}
 		for _, v := range store.Snapshot().Servers {
@@ -867,11 +808,7 @@ func main() {
 					return
 				}
 				refresh()
-				state := "已停用"
-				if v.Enabled {
-					state = "已启用"
-				}
-				log("服务器 " + id + " " + state)
+				log("服务器 " + id + " " + app.StateLabel(v.Enabled))
 				return
 			}
 		}
@@ -883,11 +820,12 @@ func main() {
 			walk.MsgBox(mw, "提示", "请填写 CSV 文件完整路径", walk.MsgBoxIconWarning)
 			return
 		}
-		servers, e := storage.ImportCSV(path)
+		result, e := storage.ImportAutoCSV(path)
 		if e != nil {
 			walk.MsgBox(mw, "导入失败", e.Error(), walk.MsgBoxIconError)
 			return
 		}
+		servers := result.Servers
 		existingIDs := map[string]bool{}
 		for _, v := range store.Snapshot().Servers {
 			existingIDs[v.ID] = true
@@ -898,14 +836,31 @@ func main() {
 				conflicts = append(conflicts, v.ID)
 			}
 		}
+		var preview strings.Builder
+		fmt.Fprintf(&preview, "识别格式：%s\r\n记录数：%d\r\n\r\n示例：\r\n", result.Format.Label(), len(servers))
+		limit := len(servers)
+		if limit > 5 {
+			limit = 5
+		}
+		for i, v := range servers[:limit] {
+			fmt.Fprintf(&preview, "  %d. %s  %s@%s:%d  [%s]  %s\r\n", i+1, v.ID, v.Username, v.Address, v.Port, v.Group, v.Name)
+		}
+		if len(result.Warnings) > 0 {
+			preview.WriteString("\r\n提示：\r\n")
+			for _, w := range result.Warnings {
+				preview.WriteString("  - " + w + "\r\n")
+			}
+		}
 		if len(conflicts) > 0 {
-			preview := strings.Join(conflicts, ", ")
+			list := strings.Join(conflicts, ", ")
 			if len(conflicts) > 10 {
-				preview = strings.Join(conflicts[:10], ", ") + fmt.Sprintf(" 等，共 %d 个", len(conflicts))
+				list = strings.Join(conflicts[:10], ", ") + fmt.Sprintf(" 等，共 %d 个", len(conflicts))
 			}
-			if walk.MsgBox(mw, "确认覆盖已有资产", "CSV 中存在已登记的资产 ID：\r\n"+preview+"\r\n\r\n继续将覆盖这些资产的连接信息，是否继续？", walk.MsgBoxOKCancel|walk.MsgBoxIconWarning) != walk.DlgCmdOK {
-				return
-			}
+			fmt.Fprintf(&preview, "\r\n以下已有资产 ID 将被覆盖连接信息：\r\n%s\r\n", list)
+		}
+		preview.WriteString("\r\n导入不会读取或修改密码/私钥凭据。确认导入？")
+		if walk.MsgBox(mw, "CSV 导入预览", preview.String(), walk.MsgBoxOKCancel|walk.MsgBoxIconInformation) != walk.DlgCmdOK {
+			return
 		}
 		for _, v := range servers {
 			store.UpsertServer(v)
@@ -915,7 +870,7 @@ func main() {
 			return
 		}
 		refresh()
-		log(fmt.Sprintf("CSV 导入完成：%d 台；不会导入密码/私钥内容", len(servers)))
+		log(fmt.Sprintf("CSV 导入完成：格式 %s，共 %d 台；不会导入密码/私钥内容", result.Format.Label(), len(servers)))
 	}
 	exportServers := func() {
 		path := strings.TrimSpace(csvPath.Text())
@@ -929,6 +884,15 @@ func main() {
 		}
 		walk.MsgBox(mw, "导出完成", "资产 CSV 已导出（不含密码和私钥内容）：\r\n"+path, walk.MsgBoxIconInformation)
 	}
+	exportTemplates := func() {
+		dir := filepath.Join(root, "templates")
+		files, e := storage.WriteCSVTemplates(dir)
+		if e != nil {
+			walk.MsgBox(mw, "生成失败", e.Error(), walk.MsgBoxIconError)
+			return
+		}
+		walk.MsgBox(mw, "CSV 模板已生成", "已生成两种格式模板：\r\n"+strings.Join(files, "\r\n"), walk.MsgBoxIconInformation)
+	}
 	cancelBatch := func() {
 		if batchCancel == nil {
 			return
@@ -936,68 +900,14 @@ func main() {
 		batchCancel()
 		log("已请求取消当前批量任务；正在等待各 SSH 会话关闭。")
 	}
-	batchRun := func() {
-		if batchCancel != nil {
-			walk.MsgBox(mw, "任务正在运行", "当前已有批量任务，请等待完成或先点击取消。", walk.MsgBoxIconInformation)
-			return
-		}
-		cmd := strings.TrimSpace(command.Text())
-		if cmd == "" {
-			walk.MsgBox(mw, "提示", "请输入要执行的命令", walk.MsgBoxIconWarning)
-			return
-		}
-		rawTargets := strings.TrimSpace(batchTargets.Text())
-		if rawTargets == "" {
-			walk.MsgBox(mw, "必须选择目标", "请填写要执行的服务器资产 ID，多个 ID 用英文逗号分隔。不会默认选择全部服务器。", walk.MsgBoxIconWarning)
-			return
-		}
-		requested := make([]string, 0)
-		seenTargets := map[string]bool{}
-		for _, id := range strings.Split(rawTargets, ",") {
-			id = strings.TrimSpace(id)
-			if id != "" && !seenTargets[id] {
-				requested = append(requested, id)
-				seenTargets[id] = true
-			}
-		}
-		all := store.Snapshot().Servers
-		servers := make([]model.Server, 0, len(requested))
-		for _, id := range requested {
-			found := false
-			for _, v := range all {
-				if v.ID == id {
-					found = true
-					if !v.Enabled {
-						walk.MsgBox(mw, "目标已停用", "服务器 "+id+" 已停用，不能执行。", walk.MsgBoxIconWarning)
-						return
-					}
-					if err := loadSecrets(&v); err != nil {
-						walk.MsgBox(mw, "读取凭据失败", id+"："+err.Error(), walk.MsgBoxIconError)
-						return
-					}
-					servers = append(servers, v)
-					break
-				}
-			}
-			if !found {
-				walk.MsgBox(mw, "目标不存在", "找不到服务器资产 ID："+id, walk.MsgBoxIconWarning)
-				return
-			}
-		}
-		if len(servers) == 0 {
-			walk.MsgBox(mw, "提示", "没有有效目标", walk.MsgBoxIconWarning)
-			return
-		}
-		if walk.MsgBox(mw, "确认批量执行", fmt.Sprintf("目标 %d 台（仅限明确填写的资产 ID）\r\n\r\n命令：\r\n%s\r\n\r\n请确认命令安全且目标正确。", len(servers), cmd), walk.MsgBoxOKCancel|walk.MsgBoxIconWarning) != walk.DlgCmdOK {
-			return
-		}
+	runBatch := func(servers []model.Server, cmd, taskName string) {
 		startedAt := time.Now()
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		batchCancel = cancel
-		log(fmt.Sprintf("开始批量任务，目标 %d 台，并发上限 5", len(servers)))
+		log(fmt.Sprintf("开始%s，目标 %d 台，并发上限 5", taskName, len(servers)))
 		go func() {
 			defer cancel()
-			results := batch.Runner{Concurrency: 5, Timeout: 15 * time.Second}.Execute(ctx, servers, cmd, func(s model.Server) string { v, _ := vault.Get(s.ID); return v })
+			results := batch.Runner{Concurrency: 5, Timeout: 15 * time.Second}.Execute(ctx, servers, cmd, nil)
 			ok, fail := 0, 0
 			for _, r := range results {
 				if r.Status == "success" {
@@ -1025,7 +935,7 @@ func main() {
 			} else if ctx.Err() == context.DeadlineExceeded {
 				taskStatus = "timeout"
 			}
-			task := model.Task{ID: fmt.Sprintf("task-%d", startedAt.UnixNano()), Name: "批量 SSH", Command: secure.Redact(cmd), Status: taskStatus, Total: len(results), Success: ok, Failed: fail, StartedAt: startedAt, FinishedAt: time.Now(), Results: storedResults}
+			task := model.Task{ID: fmt.Sprintf("task-%d", startedAt.UnixNano()), Name: taskName, Command: secure.Redact(cmd), Status: taskStatus, Total: len(results), Success: ok, Failed: fail, StartedAt: startedAt, FinishedAt: time.Now(), Results: storedResults}
 			store.AddTask(task)
 			if e := store.Save(); e != nil {
 				syncUI(func() { log("任务结果保存失败：" + e.Error()) })
@@ -1036,77 +946,231 @@ func main() {
 			})
 		}()
 	}
+	batchRun := func() {
+		if batchCancel != nil {
+			walk.MsgBox(mw, "任务正在运行", "当前已有批量任务，请等待完成或先点击取消。", walk.MsgBoxIconInformation)
+			return
+		}
+		cmd := strings.TrimSpace(command.Text())
+		if cmd == "" {
+			walk.MsgBox(mw, "提示", "请输入要执行的命令", walk.MsgBoxIconWarning)
+			return
+		}
+		rawTargets := strings.TrimSpace(batchTargets.Text())
+		if rawTargets == "" {
+			walk.MsgBox(mw, "必须选择目标", "请填写要执行的服务器资产 ID，多个 ID 用英文逗号分隔。不会默认选择全部服务器。", walk.MsgBoxIconWarning)
+			return
+		}
+		servers, err := app.ResolveTargets(rawTargets, store.Snapshot().Servers, app.TargetOptions{})
+		if err != nil {
+			walk.MsgBox(mw, "目标检查失败", err.Error(), walk.MsgBoxIconWarning)
+			return
+		}
+		for i := range servers {
+			if err := loadSecrets(&servers[i]); err != nil {
+				walk.MsgBox(mw, "读取凭据失败", servers[i].ID+"："+err.Error(), walk.MsgBoxIconError)
+				return
+			}
+		}
+		if walk.MsgBox(mw, "确认批量执行", fmt.Sprintf("目标 %d 台（仅限明确填写的资产 ID）\r\n\r\n命令：\r\n%s\r\n\r\n请确认命令安全且目标正确。", len(servers), cmd), walk.MsgBoxOKCancel|walk.MsgBoxIconWarning) != walk.DlgCmdOK {
+			return
+		}
+		runBatch(servers, cmd, "批量 SSH")
+	}
+	batchRunCSV := func() {
+		if batchCancel != nil {
+			walk.MsgBox(mw, "任务正在运行", "当前已有批量任务，请等待完成或先点击取消。", walk.MsgBoxIconInformation)
+			return
+		}
+		cmd := strings.TrimSpace(command.Text())
+		if cmd == "" {
+			walk.MsgBox(mw, "提示", "请输入要执行的命令", walk.MsgBoxIconWarning)
+			return
+		}
+		path := strings.TrimSpace(batchCSVPath.Text())
+		if path == "" {
+			walk.MsgBox(mw, "提示", "请填写主机清单 CSV 路径（group,name,host,port,user）。", walk.MsgBoxIconWarning)
+			return
+		}
+		password := batchPassword.Text()
+		keyPath := strings.TrimSpace(batchKeyPath.Text())
+		passphrase := batchPassphrase.Text()
+		if password == "" && keyPath == "" {
+			walk.MsgBox(mw, "缺少临时凭据", "CSV 清单执行需要填写本次使用的临时密码或私钥路径；凭据不会保存。", walk.MsgBoxIconWarning)
+			return
+		}
+		list, err := hosts.LoadFile(path)
+		if err != nil {
+			walk.MsgBox(mw, "读取清单失败", err.Error(), walk.MsgBoxIconError)
+			return
+		}
+		concurrency := 10
+		if strings.TrimSpace(batchConcurrency.Text()) != "" {
+			concurrency, err = strconv.Atoi(strings.TrimSpace(batchConcurrency.Text()))
+			if err != nil || concurrency < 1 || concurrency > 100 {
+				walk.MsgBox(mw, "并发数无效", "批量并发数必须为 1–100 的整数。", walk.MsgBoxIconWarning)
+				return
+			}
+		}
+		servers := hosts.ToServers(list)
+		for i := range servers {
+			servers[i].Password = password
+			servers[i].KeyPath = keyPath
+			servers[i].KeyPassphrase = passphrase
+		}
+		if walk.MsgBox(mw, "确认 CSV 清单批量执行", fmt.Sprintf("清单：%s\r\n目标 %d 台，并发 %d（临时凭据仅本次使用，不保存）\r\n\r\n命令：\r\n%s", path, len(servers), concurrency, cmd), walk.MsgBoxOKCancel|walk.MsgBoxIconWarning) != walk.DlgCmdOK {
+			return
+		}
+		// Clear temporary secret text fields immediately; the in-memory server
+		// copies above are the only remaining use for this task.
+		batchPassword.SetText("")
+		batchPassphrase.SetText("")
+		startedAt := time.Now()
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		batchCancel = cancel
+		log(fmt.Sprintf("开始 CSV 清单批量 SSH，目标 %d 台，并发 %d", len(servers), concurrency))
+		go func() {
+			defer cancel()
+			results := batch.Runner{Concurrency: concurrency, Timeout: 15 * time.Second}.Execute(ctx, servers, cmd, nil)
+			ok, fail := 0, 0
+			for _, r := range results {
+				if r.Status == "success" {
+					ok++
+				} else if r.Status != "" {
+					fail++
+				}
+				line := secure.Redact(fmt.Sprintf("%s [%s] %s", r.ServerName, r.Status, r.Error))
+				syncUI(func() {
+					log(line)
+					if r.Output != "" {
+						log(strings.TrimSpace(secure.Redact(r.Output)))
+					}
+				})
+			}
+			storedResults := make([]model.TaskResult, len(results))
+			copy(storedResults, results)
+			for i := range storedResults {
+				storedResults[i].Output = secure.Redact(storedResults[i].Output)
+				storedResults[i].Error = secure.Redact(storedResults[i].Error)
+			}
+			taskStatus := "completed"
+			if ctx.Err() == context.Canceled {
+				taskStatus = "cancelled"
+			} else if ctx.Err() == context.DeadlineExceeded {
+				taskStatus = "timeout"
+			}
+			task := model.Task{ID: fmt.Sprintf("task-%d", startedAt.UnixNano()), Name: "CSV 批量 SSH", Command: secure.Redact(cmd), Status: taskStatus, Total: len(results), Success: ok, Failed: fail, StartedAt: startedAt, FinishedAt: time.Now(), Results: storedResults}
+			store.AddTask(task)
+			if e := store.Save(); e != nil {
+				syncUI(func() { log("任务结果保存失败：" + e.Error()) })
+			}
+			syncUI(func() {
+				batchCancel = nil
+				log(fmt.Sprintf("CSV 批量任务结束：成功 %d，失败/取消 %d，状态 %s", ok, fail, taskStatus))
+			})
+		}()
+	}
+	fillBatchFromChecked := func() {
+		if assetModel == nil {
+			return
+		}
+		ids := assetModel.CheckedIDs()
+		if len(ids) == 0 {
+			walk.MsgBox(mw, "未勾选资产", "请先在资产表格左侧勾选要批量执行的服务器。", walk.MsgBoxIconWarning)
+			return
+		}
+		batchTargets.SetText(strings.Join(ids, ","))
+		showPage(1)
+		log(fmt.Sprintf("已将勾选的 %d 台资产填入批量 SSH 目标。", len(ids)))
+	}
 
-	err = (MainWindow{AssignTo: &mw, Title: "LinuxOps｜Linux 服务器运维控制台", MinSize: Size{Width: 760, Height: 600}, Size: Size{Width: 1100, Height: 760}, Font: Font{Family: "Segoe UI", PointSize: 10}, Layout: VBox{Margins: Margins{Left: 18, Top: 14, Right: 18, Bottom: 14}, Spacing: 10}, Children: []Widget{
-		Label{MinSize: Size{Height: 44}, Alignment: AlignHNearVCenter, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "LINUXOPS   |   Linux 服务器批量运维平台  /  Ubuntu 优先适配", Font: Font{PointSize: 18, Bold: true}},
+	err = (MainWindow{AssignTo: &mw, Title: "LinuxOps｜Linux 服务器运维控制台 · " + version.Version, MinSize: Size{Width: 760, Height: 600}, Size: Size{Width: 1100, Height: 760}, Font: Font{Family: "Segoe UI", PointSize: 10}, Layout: VBox{Margins: Margins{Left: 18, Top: 14, Right: 18, Bottom: 14}, Spacing: 10}, Children: []Widget{
+		Label{MinSize: Size{Height: 44}, Alignment: AlignHNearVCenter, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: fmt.Sprintf("LINUXOPS  %s  |  Linux 服务器批量运维平台  /  Ubuntu 优先适配", version.Version), Font: Font{PointSize: 18, Bold: true}},
 		Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 10}, Children: []Widget{
 			Composite{MinSize: Size{Width: 132}, MaxSize: Size{Width: 132}, Background: SolidColorBrush{Color: walk.RGB(29, 34, 42)}, Layout: VBox{Margins: Margins{Left: 8, Top: 10, Right: 8, Bottom: 10}, Spacing: 8}, Children: []Widget{
 				Label{Text: "工作区导航", Background: SolidColorBrush{Color: walk.RGB(29, 34, 42)}, TextColor: walk.RGB(145, 160, 180), Font: Font{PointSize: 9, Bold: true}},
-				PushButton{Text: "▣  服务器资产", OnClicked: func() {
+				PushButton{Text: "服务器资产", OnClicked: func() {
 					if pageViews[0] != nil {
 						showPage(0)
 					}
 				}},
-				PushButton{Text: "⌘  批量 SSH", OnClicked: func() {
+				PushButton{Text: "批量 SSH", OnClicked: func() {
 					if pageViews[1] != nil {
 						showPage(1)
 					}
 				}},
-				PushButton{Text: "▤  巡检报告", OnClicked: func() {
+				PushButton{Text: "巡检报告", OnClicked: func() {
 					if pageViews[2] != nil {
 						showPage(2)
 					}
 				}},
-				PushButton{Text: "◉  实时监控", OnClicked: func() {
+				PushButton{Text: "实时监控", OnClicked: func() {
 					if pageViews[3] != nil {
 						showPage(3)
 					}
 				}},
-				PushButton{Text: "⇅  文件传输", OnClicked: func() {
+				PushButton{Text: "文件传输", OnClicked: func() {
 					if pageViews[4] != nil {
 						showPage(4)
 					}
 				}},
-				PushButton{Text: "⚙  软件与服务", OnClicked: func() {
+				PushButton{Text: "软件与服务", OnClicked: func() {
 					if pageViews[5] != nil {
 						showPage(5)
 					}
 				}},
-				PushButton{Text: "☷  功能状态", OnClicked: func() {
+				PushButton{Text: "功能状态", OnClicked: func() {
 					if pageViews[6] != nil {
 						showPage(6)
 					}
 				}},
 			}},
 			Composite{Layout: VBox{Spacing: 0}, Children: []Widget{
-				Composite{AssignTo: &pageViews[0], Visible: true, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{ScrollView{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{
-					Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "服务器清单（本地保存；密码使用 Windows DPAPI 加密）", Font: Font{Bold: true}},
-					Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 4}, Children: []Widget{
-						Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "关键词"}, LineEdit{AssignTo: &assetKeyword}}},
-						Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "分组（精确匹配）"}, LineEdit{AssignTo: &assetGroup}, PushButton{Text: "筛选", OnClicked: refresh}, PushButton{Text: "清除", OnClicked: func() { assetKeyword.SetText(""); assetGroup.SetText(""); refresh() }}}},
+				Composite{AssignTo: &pageViews[0], Visible: true, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{
+					ScrollView{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{
+						Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "服务器资产表（点击行载入编辑；左侧复选框用于批量选择；本地保存，凭据使用 Windows DPAPI）", Font: Font{Bold: true}},
+						Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 6}, Children: []Widget{
+							Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "关键词"}, LineEdit{AssignTo: &assetKeyword}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "分组"}, LineEdit{AssignTo: &assetGroup},
+							PushButton{Text: "筛选", OnClicked: refresh}, PushButton{Text: "清除", OnClicked: func() { assetKeyword.SetText(""); assetGroup.SetText(""); refresh() }},
+							PushButton{Text: "全选", OnClicked: func() { assetModel.SetAllChecked(true) }}, PushButton{Text: "清除勾选", OnClicked: func() { assetModel.SetAllChecked(false) }},
+							PushButton{Text: "勾选填入批量 SSH", OnClicked: fillBatchFromChecked},
+						}},
+						TableView{AssignTo: &assetTable, Model: assetModel, CheckBoxes: true, MultiSelection: true, AlternatingRowBG: true, LastColumnStretched: true, ColumnsSizable: true, ColumnsOrderable: true, MinSize: Size{Height: 210}, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, Columns: assetTableColumns(), OnCurrentIndexChanged: loadSelectedServer},
+						Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "添加 / 编辑服务器（点击表格行即可载入；凭据字段留空表示保持不变）", Font: Font{Bold: true}},
+						Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: Grid{Columns: 4, Spacing: 6}, Children: []Widget{
+							Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "编辑/删除 ID（留空新增）"}, LineEdit{AssignTo: &editID}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "名称"}, LineEdit{AssignTo: &name},
+							Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "地址/IP"}, LineEdit{AssignTo: &address}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "SSH 端口"}, LineEdit{AssignTo: &port, Text: "22"},
+							Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "登录用户"}, LineEdit{AssignTo: &username, Text: "ubuntu"}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "私钥路径"}, LineEdit{AssignTo: &keyPath},
+							Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "分组"}, LineEdit{AssignTo: &group}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "凭据状态"}, Label{AssignTo: &credentialStatus, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "凭据状态：未选择资产"},
+							Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "登录密码"}, LineEdit{AssignTo: &secret, PasswordMode: true}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "私钥口令"}, LineEdit{AssignTo: &keyPassphrase, PasswordMode: true},
+							CheckBox{AssignTo: &clearPassword, Text: "保存时清除密码"}, CheckBox{AssignTo: &clearPassphrase, Text: "保存时清除私钥口令"}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "Windows DPAPI（当前用户）"}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "输入新值=更新；留空=保持不变；勾选=清除"},
+						}},
+						Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 4}, Children: []Widget{
+							Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "CSV 路径"}, LineEdit{AssignTo: &csvPath}}},
+							Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{PushButton{Text: "导入 CSV（自动识别格式并预览）", OnClicked: importServers}, PushButton{Text: "导出资产 CSV", OnClicked: exportServers}, PushButton{Text: "生成 CSV 模板", OnClicked: exportTemplates}}},
+							Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "自动识别：资产 CSV（id,name,address,username...）或主机清单 CSV（group,name,host,port,user）；导入不读取凭据。"},
+						}},
 					}},
-					TextEdit{AssignTo: &inventory, ReadOnly: true, VScroll: true, Font: Font{Family: "Consolas", PointSize: 9}, MinSize: Size{Height: 90}},
-					GroupBox{Title: "添加 / 编辑服务器", Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: Grid{Columns: 2, Spacing: 6}, Children: []Widget{
-						Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "编辑/删除 ID（留空为新增）"}, LineEdit{AssignTo: &editID}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "名称"}, LineEdit{AssignTo: &name},
-						Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "地址/IP"}, LineEdit{AssignTo: &address}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "SSH 端口"}, LineEdit{AssignTo: &port, Text: "22"},
-						Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "登录用户"}, LineEdit{AssignTo: &username, Text: "ubuntu"}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "私钥路径"}, LineEdit{AssignTo: &keyPath},
-						Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "分组"}, LineEdit{AssignTo: &group}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "登录密码"}, LineEdit{AssignTo: &secret, PasswordMode: true},
-						Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "私钥口令"}, LineEdit{AssignTo: &keyPassphrase, PasswordMode: true}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "凭据保护"}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "Windows DPAPI（当前用户）"},
-					}},
-					Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 4}, Children: []Widget{
-						Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "CSV 路径"}, LineEdit{AssignTo: &csvPath}}},
-						Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{PushButton{Text: "导入资产 CSV", OnClicked: importServers}, PushButton{Text: "导出资产 CSV", OnClicked: exportServers}}},
-					}},
-				}},
 					Composite{Background: SolidColorBrush{Color: walk.RGB(29, 34, 42)}, Layout: HBox{Margins: Margins{Left: 8, Top: 7, Right: 8, Bottom: 7}, Spacing: 7}, Children: []Widget{
-						PushButton{Text: "载入此 ID", OnClicked: loadServer}, PushButton{Text: "保存新增 / 编辑", OnClicked: addServer}, PushButton{Text: "启用 / 停用", OnClicked: toggleServer}, PushButton{Text: "删除此 ID", OnClicked: deleteServer}, PushButton{Text: "测试 SSH 连接", OnClicked: testConnection},
+						PushButton{Text: "载入选中 / ID", OnClicked: loadServer}, PushButton{Text: "保存新增 / 编辑", OnClicked: addServer}, PushButton{Text: "启用 / 停用", OnClicked: toggleServer}, PushButton{Text: "删除此 ID", OnClicked: deleteServer}, PushButton{Text: "测试 SSH 连接", OnClicked: testConnection},
 					}},
 				}},
-				Composite{AssignTo: &pageViews[1], Visible: false, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{ScrollView{Layout: VBox{Spacing: 8}, Children: []Widget{
-					Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "必须明确填写服务器资产 ID（多个用英文逗号分隔）；不再默认对全部服务器执行。并发 5 · 单台连接超时 15 秒"},
-					Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "目标 ID"}, LineEdit{AssignTo: &batchTargets}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "命令"}, LineEdit{AssignTo: &command, Text: "hostname && uptime"}, PushButton{Text: "确认并执行", OnClicked: batchRun}, PushButton{Text: "取消当前任务", OnClicked: cancelBatch}, PushButton{Text: "导出任务报告", OnClicked: exportTasks}}},
-					Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "任务输出 / 逐台结果", Font: Font{Bold: true}}, TextEdit{AssignTo: &taskLog, ReadOnly: true, VScroll: true, HScroll: true, Font: Font{Family: "Consolas", PointSize: 9}},
-				}}}},
+				Composite{AssignTo: &pageViews[1], Visible: false, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{
+					ScrollView{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{
+						Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "按本地资产 ID 批量执行（必须明确指定目标；默认并发 5 · 单台连接超时 15 秒）", Font: Font{Bold: true}},
+						Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "资产 ID"}, LineEdit{AssignTo: &batchTargets}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "命令"}, LineEdit{AssignTo: &command, Text: "hostname && uptime"}, PushButton{Text: "确认并执行", OnClicked: batchRun}, PushButton{Text: "取消当前任务", OnClicked: cancelBatch}, PushButton{Text: "导出任务报告", OnClicked: exportTasks}}},
+						Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "CSV 清单批量执行（兼容 group,name,host,port,user；临时凭据只用于本次任务，不写入磁盘）", Font: Font{Bold: true}},
+						Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: Grid{Columns: 2, Spacing: 6}, Children: []Widget{
+							Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "主机清单 CSV 路径"}, LineEdit{AssignTo: &batchCSVPath},
+							Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "临时登录密码（可留空）"}, LineEdit{AssignTo: &batchPassword, PasswordMode: true},
+							Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "临时私钥路径（可留空）"}, LineEdit{AssignTo: &batchKeyPath},
+							Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "私钥口令（可留空）"}, LineEdit{AssignTo: &batchPassphrase, PasswordMode: true},
+							Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "CSV 批量并发数（1–100）"}, LineEdit{AssignTo: &batchConcurrency, Text: "10"},
+						}},
+						Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{PushButton{Text: "CSV 清单执行", OnClicked: batchRunCSV}, PushButton{Text: "取消当前任务", OnClicked: cancelBatch}, PushButton{Text: "导出任务报告", OnClicked: exportTasks}}},
+						Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "任务输出 / 逐台结果", Font: Font{Bold: true}}, TextEdit{AssignTo: &taskLog, ReadOnly: true, VScroll: true, HScroll: true, MinSize: Size{Height: 240}, Font: Font{Family: "Consolas", PointSize: 9}},
+					}},
+				}},
 				Composite{AssignTo: &pageViews[2], Visible: false, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{ScrollView{Layout: VBox{Spacing: 8}, Children: []Widget{
 					Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "输入服务器资产 ID、名称或 IP；执行只读巡检。"}, Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 8}, Children: []Widget{Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "目标服务器"}, LineEdit{AssignTo: &inspectID}, PushButton{Text: "开始巡检", OnClicked: inspectOne}, PushButton{Text: "批量巡检", OnClicked: inspectBatch}, PushButton{Text: "停止巡检", OnClicked: func() {
 						if inspectionCancel != nil {
@@ -1127,12 +1191,14 @@ func main() {
 						}
 					}}, PushButton{Text: "服务状态", OnClicked: func() { serviceAction("status") }}, PushButton{Text: "启动", OnClicked: func() { serviceAction("start") }}, PushButton{Text: "停止", OnClicked: func() { serviceAction("stop") }}, PushButton{Text: "重启服务", OnClicked: func() { serviceAction("restart") }}, PushButton{Text: "重启服务器…", OnClicked: reboot}}}, TextEdit{AssignTo: &opsOut, ReadOnly: true, VScroll: true},
 				}}}},
-				Composite{AssignTo: &pageViews[6], Visible: false, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 10}, Children: []Widget{
-					Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "已接入：服务器资产本地保存、批量 SSH 执行、DPAPI 凭据加密、严格 known_hosts 主机指纹校验。", Font: Font{Bold: true}},
+				Composite{AssignTo: &pageViews[6], Visible: false, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{ScrollView{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 10}, Children: []Widget{
+					Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: version.String(), Font: Font{Bold: true}},
+					Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: version.Detail()},
+					Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "已接入：服务器资产表格（点击载入/排序/勾选）、凭据状态与清除、批量 SSH 执行（资产 ID 与 CSV 清单）、DPAPI 凭据加密、严格 known_hosts 主机指纹校验。", Font: Font{Bold: true}},
 					Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "后端模块已具备：巡检采集、CPU/内存/磁盘/网络指标、SFTP 传输、软件包与 systemd 操作、任务 CSV 导出。"},
 					Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "已接入界面：单机/批量巡检（并发 5、可取消）、巡检报告、单机/多机监控采样、自动轮询与失败退避、最近采样历史、SFTP 文件传输、软件安装、systemd 服务操作、双重确认重启、任务 CSV 报告导出。多机监控支持最多 500 台目标、并发上限 5、取消任务；历史记录仅保存在当前会话内。"},
 					Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "安全：未知 SSH 主机指纹不会自动信任；批量命令执行前需确认；不把密码写入资产 JSON。关闭窗口时会请求取消批量 SSH、批量巡检、批量运维、单机监控和多机监控任务。"},
-				}},
+				}}}},
 			}}}},
 		Label{AssignTo: &status, Background: SolidColorBrush{Color: walk.RGB(20, 23, 29)}, TextColor: walk.RGB(150, 160, 174), Text: "正在加载资产...", Font: Font{Family: "Segoe UI", PointSize: 9}},
 	}}).Create()
@@ -1179,79 +1245,12 @@ func main() {
 	}
 	x, y := 12, 12
 	_ = mw.SetBoundsPixels(walk.Rectangle{X: x, Y: y, Width: width, Height: height})
-	applyDarkTheme(mw, []*walk.LineEdit{inspectID, monitorID, monitorInterval, transferID, localPath, remotePath, opsID, packageName, serviceName, name, address, port, username, keyPath, keyPassphrase, group, secret, command, editID, csvPath, batchTargets, assetKeyword, assetGroup}, []*walk.TextEdit{inventory, taskLog, inspectionOut, monitorOut, transferOut, opsOut})
+	applyDarkTheme(mw,
+		[]*walk.LineEdit{inspectID, monitorID, monitorInterval, transferID, localPath, remotePath, opsID, packageName, serviceName, name, address, port, username, keyPath, keyPassphrase, group, secret, command, editID, csvPath, batchTargets, assetKeyword, assetGroup, batchCSVPath, batchPassword, batchKeyPath, batchPassphrase, batchConcurrency},
+		[]*walk.TextEdit{taskLog, inspectionOut, monitorOut, transferOut, opsOut},
+		[]*walk.TableView{assetTable},
+		[]*walk.CheckBox{clearPassword, clearPassphrase})
 	refresh()
-	log("LinuxOps 工作台已启动。首次连接前，请先通过可信渠道核验服务器指纹并写入 known_hosts。")
+	log("LinuxOps 工作台已启动：" + version.String() + "。首次连接前，请先通过可信渠道核验服务器指纹并写入 known_hosts。")
 	mw.Run()
-}
-
-// applyDarkTheme enables the Windows dark title bar and requests dark common-control
-// rendering on supported Windows 10/11 builds. Unsupported controls retain their
-// system rendering rather than being forced into unreadable custom colors.
-func applyDarkTheme(mw *walk.MainWindow, lineEdits []*walk.LineEdit, textEdits []*walk.TextEdit) {
-	if mw == nil {
-		return
-	}
-	background, err := walk.NewSolidColorBrush(walk.RGB(25, 28, 34))
-	if err == nil {
-		mw.SetBackground(background)
-	}
-	theme, _ := syscall.UTF16PtrFromString("DarkMode_Explorer")
-	if theme != nil {
-		_ = win.SetWindowTheme(mw.Handle(), theme, nil)
-		callback := syscall.NewCallback(func(hwnd win.HWND, _ uintptr) uintptr {
-			_ = win.SetWindowTheme(hwnd, theme, nil)
-			return 1
-		})
-		win.EnumChildWindows(mw.Handle(), callback, 0)
-	}
-	// Apply edit colors after theme activation; themed EDIT controls can otherwise
-	// restore the system white background during initialization.
-	controlBackground, controlErr := walk.NewSolidColorBrush(walk.RGB(34, 39, 48))
-	if controlErr == nil {
-		for _, edit := range lineEdits {
-			if edit != nil {
-				edit.SetBackground(controlBackground)
-				edit.SetTextColor(walk.RGB(235, 238, 242))
-			}
-		}
-		for _, edit := range textEdits {
-			if edit != nil {
-				edit.SetBackground(controlBackground)
-				edit.SetTextColor(walk.RGB(235, 238, 242))
-			}
-		}
-	}
-	// DWMWA_USE_IMMERSIVE_DARK_MODE is 20 on current Windows 11 and 19
-	// on some Windows 10 builds.
-	dwm := syscall.NewLazyDLL("dwmapi.dll")
-	proc := dwm.NewProc("DwmSetWindowAttribute")
-	if proc.Find() == nil {
-		dark := int32(1)
-		_, _, _ = proc.Call(uintptr(mw.Handle()), 20, uintptr(unsafe.Pointer(&dark)), uintptr(unsafe.Sizeof(dark)))
-		_, _, _ = proc.Call(uintptr(mw.Handle()), 19, uintptr(unsafe.Pointer(&dark)), uintptr(unsafe.Sizeof(dark)))
-	}
-}
-
-// setResizableWindow enables standard Windows sizing behavior on the main window.
-func setResizableWindow(hwnd win.HWND) {
-	user32 := syscall.NewLazyDLL("user32.dll")
-	getStyle := user32.NewProc("GetWindowLongPtrW")
-	setStyle := user32.NewProc("SetWindowLongPtrW")
-	setPos := user32.NewProc("SetWindowPos")
-
-	const (
-		gwlStyle        = ^uintptr(15) // -16 (GWL_STYLE)
-		wsThickFrame    = uintptr(0x00040000)
-		wsMaximizeBox   = uintptr(0x00010000)
-		wsMinimizeBox   = uintptr(0x00020000)
-		swpNoSize       = uintptr(0x0001)
-		swpNoMove       = uintptr(0x0002)
-		swpNoZOrder     = uintptr(0x0004)
-		swpFrameChanged = uintptr(0x0020)
-	)
-	style, _, _ := getStyle.Call(uintptr(hwnd), gwlStyle)
-	style |= wsThickFrame | wsMaximizeBox | wsMinimizeBox
-	setStyle.Call(uintptr(hwnd), gwlStyle, style)
-	setPos.Call(uintptr(hwnd), 0, 0, 0, 0, 0, swpNoSize|swpNoMove|swpNoZOrder|swpFrameChanged)
 }
