@@ -48,6 +48,7 @@ func writeEncryptedKey(t *testing.T, passphrase string) string {
 func TestExpandHome(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	got, err := expandHome("~/.ssh/id_ed25519")
 	if err != nil {
 		t.Fatal(err)
@@ -60,6 +61,7 @@ func TestExpandHome(t *testing.T) {
 func TestDialParsesEncryptedPrivateKeyWithPassphrase(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	if err := os.MkdirAll(filepath.Join(home, ".ssh"), 0o700); err != nil {
 		t.Fatal(err)
 	}
