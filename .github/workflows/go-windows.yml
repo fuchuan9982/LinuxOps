@@ -122,13 +122,13 @@ jobs:
           $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
           $bitmap.Save("dist/LinuxOps-startup-screen.png", [System.Drawing.Imaging.ImageFormat]::Png)
 
-          # Resize to the small supported width and verify the app stays alive and
+          # Resize to the minimum supported size and verify the app stays alive and
           # still respects its minimum usable size. This complements manual DPI
           # checks but does not replace them.
           [LinuxOpsWindowCheck]::ShowWindowAsync($hwnd, 9) | Out-Null
           Start-Sleep -Milliseconds 500
           $flags = 0x0004 -bor 0x0010 # SWP_NOZORDER | SWP_NOACTIVATE
-          [LinuxOpsWindowCheck]::SetWindowPos($hwnd, [IntPtr]::Zero, 20, 20, 800, 620, $flags) | Out-Null
+          [LinuxOpsWindowCheck]::SetWindowPos($hwnd, [IntPtr]::Zero, 20, 20, 760, 600, $flags) | Out-Null
           Start-Sleep -Seconds 2
           $p.Refresh()
           if ($p.HasExited) { throw "LinuxOps.exe exited after small-window resize" }

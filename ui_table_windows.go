@@ -32,15 +32,15 @@ func assetTableColumns() []TableViewColumn {
 		s.BackgroundColor = walk.RGB(34, 39, 48)
 	}
 	return []TableViewColumn{
-		{Name: "name", Title: "名称", Width: 120, StyleCell: style},
-		{Name: "id", Title: "ID", Width: 170, StyleCell: style},
-		{Name: "address", Title: "地址", Width: 130, StyleCell: style},
-		{Name: "port", Title: "端口", Width: 58, StyleCell: style},
-		{Name: "username", Title: "用户", Width: 80, StyleCell: style},
-		{Name: "group", Title: "分组", Width: 90, StyleCell: style},
-		{Name: "enabled", Title: "状态", Width: 58, StyleCell: style},
-		{Name: "password", Title: "密码", Width: 72, StyleCell: style},
-		{Name: "passphrase", Title: "私钥口令", Width: 82, StyleCell: style},
+		{Name: "name", Title: "名称", Width: 100, StyleCell: style},
+		{Name: "id", Title: "ID", Width: 130, StyleCell: style},
+		{Name: "address", Title: "地址", Width: 120, StyleCell: style},
+		{Name: "port", Title: "端口", Width: 45, StyleCell: style},
+		{Name: "username", Title: "用户", Width: 65, StyleCell: style},
+		{Name: "group", Title: "分组", Width: 75, StyleCell: style},
+		{Name: "enabled", Title: "状态", Width: 52, StyleCell: style},
+		{Name: "password", Title: "密码", Width: 52, StyleCell: style},
+		{Name: "passphrase", Title: "私钥口令", Width: 76, StyleCell: style},
 	}
 }
 

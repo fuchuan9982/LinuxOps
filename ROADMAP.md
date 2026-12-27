@@ -25,7 +25,7 @@
 - [x] 单机/批量只读巡检、CSV/HTML 报告；单机/多机监控采样、自动轮询与失败退避、最多 500 台概览、当前会话历史。
 - [x] SFTP 单文件上传/下载：临时文件、原子替换、失败清理、模块级上下文取消；APT/DNF 安装与 systemd 服务操作；重启双重确认。
 - [x] 真实 OpenSSH 集成测试：密码/加密私钥/错误凭据、`known_hosts` 缺失与不匹配、批量成功/超时/取消、SFTP 往返/覆盖/失败清理。
-- [x] GitHub Actions：PR 与 `main` 触发 quality/integration/build；Windows 启动冒烟、800×620 小窗口缩放检查与三种尺寸截图；`v*` 标签触发 GitHub Release 发布 EXE 与 SHA-256。
+- [x] GitHub Actions：PR 与 `main` 触发 quality/integration/build；Windows 启动冒烟、760×600 小窗口缩放检查与三种尺寸截图；`v*` 标签触发 GitHub Release 发布 EXE 与 SHA-256。
 
 ### 尚未真实验收（不能标记为通过）
 

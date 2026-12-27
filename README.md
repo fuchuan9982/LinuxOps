@@ -53,7 +53,7 @@ go test -race -tags=integration ./internal/integration -v -count=1
 
 - **quality（Ubuntu）**：`gofmt` 检查、`go test -race ./...`、500 台监控/巡检模拟压力用例重复 10 次、`go vet ./...`。
 - **integration（Ubuntu）**：启动本机真实 OpenSSH `sshd`，验证密码与加密私钥登录、错误凭据拒绝、`known_hosts` 缺失/不匹配拒绝、批量成功/单台超时/取消，以及 SFTP 上传、下载、覆盖、失败清理。
-- **build（Windows）**：Windows 原生 `go test ./...`（含真实 DPAPI 加解密测试）、manifest 嵌入、版本信息注入的 EXE 编译、8 秒启动冒烟、窗口样式检查、800×620 小窗口缩放与边界检查、最大化截图和 artifact 上传。
+- **build（Windows）**：Windows 原生 `go test ./...`（含真实 DPAPI 加解密测试）、manifest 嵌入、版本信息注入的 EXE 编译、8 秒启动冒烟、窗口样式检查、760×600 小窗口缩放与边界检查、最大化截图和 artifact 上传。
 - **release（标签 `v*`）**：重新执行 race 检查、vet 和真实 SSH/SFTP 集成测试，再构建带版本信息的 EXE、启动冒烟、生成 SHA-256 并发布 GitHub Release。
 
 以上均为自动化验证；它们不替代真实 Windows 10/11 物理机人工交互验收、长时间稳定性测试或真实 100–500 台服务器压测。
