@@ -1129,13 +1129,13 @@ func main() {
 				Composite{AssignTo: &pageViews[0], Visible: true, Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{
 					ScrollView{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: VBox{Spacing: 8}, Children: []Widget{
 						Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "服务器资产表（点击行载入；复选框批量选择；凭据用 DPAPI 加密）", Font: Font{Bold: true}},
-						Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 6}, Children: []Widget{
-							Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "关键词"}, LineEdit{AssignTo: &assetKeyword, MinSize: Size{Width: 100}}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "分组"}, LineEdit{AssignTo: &assetGroup, MinSize: Size{Width: 100}},
+						Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 4}, Children: []Widget{
+							Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "关键词"}, LineEdit{AssignTo: &assetKeyword, MinSize: Size{Width: 90}}, Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "分组"}, LineEdit{AssignTo: &assetGroup, MinSize: Size{Width: 90}},
 							PushButton{Text: "筛选", OnClicked: refresh}, PushButton{Text: "清除", OnClicked: func() { assetKeyword.SetText(""); assetGroup.SetText(""); refresh() }},
 						}},
-						Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 6}, Children: []Widget{
+						Composite{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, Layout: HBox{Spacing: 4}, Children: []Widget{
 							PushButton{Text: "全选", OnClicked: func() { assetModel.SetAllChecked(true) }}, PushButton{Text: "清除勾选", OnClicked: func() { assetModel.SetAllChecked(false) }},
-							PushButton{Text: "勾选填入批量 SSH", OnClicked: fillBatchFromChecked},
+							PushButton{Text: "填入批量 SSH", OnClicked: fillBatchFromChecked},
 						}},
 						TableView{AssignTo: &assetTable, Model: assetModel, CheckBoxes: true, MultiSelection: true, AlternatingRowBG: true, LastColumnStretched: true, ColumnsSizable: true, ColumnsOrderable: true, MinSize: Size{Height: 210}, Background: SolidColorBrush{Color: walk.RGB(34, 39, 48)}, Columns: assetTableColumns(), OnCurrentIndexChanged: loadSelectedServer},
 						Label{Background: SolidColorBrush{Color: walk.RGB(25, 28, 34)}, TextColor: walk.RGB(230, 234, 240), Text: "添加 / 编辑服务器（点击行载入；凭据留空保持，勾选清除）", Font: Font{Bold: true}},
