@@ -20,13 +20,13 @@ type Result struct {
 // OK 表示该台执行成功。
 func (r Result) OK() bool { return r.Err == nil }
 
-// Runner 对单台服务器执行任务，由调用方注入（便于测试与复用）。
-type Runner func(ctx context.Context, host hosts.Host) (string, error)
+// HostRunner 对单台服务器执行任务，由调用方注入（便于测试与复用）。
+type HostRunner func(ctx context.Context, host hosts.Host) (string, error)
 
-// Run 以最多 concurrency 台并发执行 runner；concurrency <=0 时取 10，上限 100。
+// RunHosts 以最多 concurrency 台并发执行 runner；concurrency <=0 时取 10，上限 100。
 // onDone（可为 nil）在每台完成时被调用，调用顺序为完成顺序，
 // 从工作 goroutine 调用，GUI 侧需自行切回 UI 线程。
-func Run(ctx context.Context, list []hosts.Host, concurrency int, runner Runner, onDone func(Result)) []Result {
+func RunHosts(ctx context.Context, list []hosts.Host, concurrency int, runner HostRunner, onDone func(Result)) []Result {
 	if concurrency <= 0 {
 		concurrency = 10
 	}

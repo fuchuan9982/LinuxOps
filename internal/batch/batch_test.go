@@ -38,7 +38,7 @@ func TestRunOrderLimitAndSummary(t *testing.T) {
 		return "out-" + h.Name, nil
 	}
 	var done atomic.Int32
-	results := Run(context.Background(), makeHosts(10), 3, runner, func(Result) { done.Add(1) })
+	results := RunHosts(context.Background(), makeHosts(10), 3, runner, func(Result) { done.Add(1) })
 	if peak.Load() > 3 {
 		t.Fatalf("concurrency exceeded: peak %d", peak.Load())
 	}

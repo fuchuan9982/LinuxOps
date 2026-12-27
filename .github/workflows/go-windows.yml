@@ -2,11 +2,12 @@ name: Go Windows EXE
 
 on:
   push:
-    branches: [ "rebuild/go-single-exe" ]
+    branches: [ "main", "rebuild/go-single-exe" ]
     paths:
       - "**.go"
       - "go.mod"
       - "go.sum"
+      - "app.manifest"
       - ".github/workflows/go-windows.yml"
   workflow_dispatch:
 
@@ -14,6 +15,25 @@ permissions:
   contents: read
 
 jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.23.x"
+          cache: true
+      - name: Resolve dependencies
+        run: go mod download
+      - name: Run race detector
+        run: go test -race ./...
+      - name: Repeat 500-host stress tests
+        run: go test ./internal/monitor ./internal/inspection -run '500Hosts' -count=10
+      - name: Run static analysis
+        run: go vet ./...
+
   build:
     runs-on: windows-latest
     steps:
@@ -26,8 +46,56 @@ jobs:
           cache: true
       - name: Resolve dependencies
         run: go mod tidy
+      - name: Run Go tests
+        run: go test ./...
+      - name: Embed Windows common-controls manifest
+        shell: pwsh
+        run: |
+          go install github.com/akavel/rsrc@v0.10.2
+          $rsrc = "$(go env GOPATH)\\bin\\rsrc.exe"
+          if (!(Test-Path $rsrc)) { throw "rsrc.exe was not installed at $rsrc" }
+          & $rsrc -manifest app.manifest -arch amd64 -o rsrc_windows_amd64.syso
+          if (!(Test-Path "rsrc_windows_amd64.syso")) { throw "Windows manifest resource was not generated" }
       - name: Compile Windows GUI executable
         run: go build -trimpath -ldflags="-s -w -H windowsgui" -o dist/LinuxOps.exe .
+      - name: Launch smoke test
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist/LinuxOps.exe" -PassThru
+          Start-Sleep -Seconds 8
+          $p.Refresh()
+          if ($p.HasExited) {
+            throw "LinuxOps.exe exited during startup smoke test (exit code: $($p.ExitCode))"
+          }
+          Write-Host "LinuxOps.exe remained running for 8 seconds (PID: $($p.Id))"
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          Add-Type @"
+          using System;
+          using System.Runtime.InteropServices;
+          public static class LinuxOpsWindowCheck {
+            [DllImport("user32.dll", EntryPoint="GetWindowLongPtrW")]
+            public static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
+            [DllImport("user32.dll")]
+            public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
+          }
+          "@
+          $style = [LinuxOpsWindowCheck]::GetWindowLongPtr($p.MainWindowHandle, -16).ToInt64()
+          if (($style -band 0x00040000) -eq 0) { throw "Resizable frame (WS_THICKFRAME) is missing" }
+          if (($style -band 0x00010000) -eq 0) { throw "Maximize button (WS_MAXIMIZEBOX) is missing" }
+          Write-Host "Resizable frame and maximize button verified."
+          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+          $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+          $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+          $bitmap.Save("dist/LinuxOps-startup-screen.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          [LinuxOpsWindowCheck]::ShowWindowAsync($p.MainWindowHandle, 3) | Out-Null
+          Start-Sleep -Seconds 2
+          $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+          $bitmap.Save("dist/LinuxOps-maximized-screen.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          $graphics.Dispose()
+          $bitmap.Dispose()
+          Stop-Process -Id $p.Id -Force
       - name: Verify executable exists
         shell: pwsh
         run: |
@@ -39,6 +107,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: LinuxOps-Go-Windows-x64
-          path: dist/LinuxOps.exe
+          path: |
+            dist/LinuxOps.exe
+            dist/LinuxOps-startup-screen.png
+            dist/LinuxOps-maximized-screen.png
           if-no-files-found: error
           retention-days: 14
